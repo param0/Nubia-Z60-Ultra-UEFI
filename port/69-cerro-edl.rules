@@ -1,0 +1,8 @@
+# Телефон в режиме дампа ZTE и обычный EDL — доступ без root.
+# Номер меньше 73 не случаен: ACL по метке uaccess выдаёт
+# 73-seat-late.rules, и правило с большим номером добавляет метку уже
+# после него, то есть вхолостую. MODE здесь на случай, если uaccess
+# не сработает (нет локальной сессии, запуск по ssh).
+SUBSYSTEM=="usb", ATTR{idVendor}=="19d2", ATTR{idProduct}=="0112", MODE="0666", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="05c6", ATTR{idProduct}=="9008", MODE="0666", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="05c6", ATTR{idProduct}=="900e", MODE="0666", TAG+="uaccess"

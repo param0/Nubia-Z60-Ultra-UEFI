@@ -1,0 +1,41 @@
+## @file
+#  Когерентность кеша для UFS в дереве устройства от XBL.
+#  Перенесено из Mu-Silicium. Подробности — в IortDtDxe.c.
+##
+[Defines]
+  INF_VERSION                    = 0x00010006
+  BASE_NAME                      = IortDtDxe
+  FILE_GUID                      = 6B19D4C8-7F52-4A31-9E0D-24C58B37FA16
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = IortDtDxeInitialize
+
+[Sources]
+  IortDtDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  Silicon/Qualcomm/QcomPkg/QcomPkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  ArmLib
+  BaseLib
+  DebugLib
+  FdtLib
+  IoLib
+  TimerLib
+  CacheMaintenanceLib
+  BaseMemoryLib
+  UefiBootServicesTableLib
+  MemoryMapHelperLib
+  HobLib
+
+[Protocols]
+  gEfiClockProtocolGuid
+
+[Depex]
+  TRUE

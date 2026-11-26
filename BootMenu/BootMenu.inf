@@ -1,0 +1,46 @@
+## @file
+#  Меню загрузки: тёмная тема, PNG-иконки с ESP, пункты задаются файлом.
+#
+#  Собирается как обычное UEFI-приложение, поэтому его можно гонять в QEMU
+#  задолго до того, как появится порт прошивки под SM8650.
+##
+[Defines]
+  INF_VERSION                    = 0x00010006
+  BASE_NAME                      = BootMenu
+  FILE_GUID                      = 7E4B9C10-2D3A-4F58-9C1E-6A0B5D8E3F21
+  MODULE_TYPE                    = UEFI_APPLICATION
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = BootMenuMain
+
+[Sources]
+  BootMenu.c
+  Config.c
+  Draw.c
+  Image.c
+  Png.c
+  Font.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiRuntimeServicesTableLib
+  UefiLib
+  BaseLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  PrintLib
+  DebugLib
+  DevicePathLib
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid         ## CONSUMES
+  gEfiSimpleFileSystemProtocolGuid       ## CONSUMES
+  gEfiLoadedImageProtocolGuid            ## CONSUMES
+  gEfiSimpleTextInputExProtocolGuid      ## CONSUMES
+
+[Guids]
+  gEfiFileInfoGuid

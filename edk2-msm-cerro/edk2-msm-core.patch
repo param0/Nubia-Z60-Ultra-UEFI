@@ -1,0 +1,324 @@
+diff --git a/Platform/RenegadePkg/Library/PlatformBootManagerLib/PlatformBm.c b/Platform/RenegadePkg/Library/PlatformBootManagerLib/PlatformBm.c
+index 8f3cb32..94c7127 100644
+--- a/Platform/RenegadePkg/Library/PlatformBootManagerLib/PlatformBm.c
++++ b/Platform/RenegadePkg/Library/PlatformBootManagerLib/PlatformBm.c
+@@ -672,6 +672,15 @@ VOID EFIAPI PlatformBootManagerAfterConsole(VOID)
+   //
+   EfiBootManagerRefreshAllBootOption();
+ 
++  //
++  // Register BootMenu first so it launches automatically on boot
++  //
++  {
++    EFI_GUID  BootMenuGuid = { 0x7E4B9C10, 0x2D3A, 0x4F58, { 0x9C, 0x1E, 0x6A, 0x0B, 0x5D, 0x8E, 0x3F, 0x21 } };
++    PlatformRegisterFvBootOption(
++        &BootMenuGuid, L"Boot Menu", LOAD_OPTION_ACTIVE);
++  }
++
+   //
+   // Register UEFI Shell
+   //
+diff --git a/Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.c b/Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.c
+index d5d6fe1..868ddf3 100644
+--- a/Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.c
++++ b/Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.c
+@@ -157,6 +157,7 @@ SimpleFbDxeInitialize(
+     IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
+ {
+ 
++
+   EFI_STATUS Status             = EFI_SUCCESS;
+   EFI_HANDLE hUEFIDisplayHandle = NULL;
+ 
+diff --git a/Silicon/Qualcomm/QcomPkg/Library/FrameBufferSerialPortLib/FrameBufferSerialPortLib.c b/Silicon/Qualcomm/QcomPkg/Library/FrameBufferSerialPortLib/FrameBufferSerialPortLib.c
+index 4039b75..1783685 100644
+--- a/Silicon/Qualcomm/QcomPkg/Library/FrameBufferSerialPortLib/FrameBufferSerialPortLib.c
++++ b/Silicon/Qualcomm/QcomPkg/Library/FrameBufferSerialPortLib/FrameBufferSerialPortLib.c
+@@ -13,10 +13,27 @@
+ #include <Library/TimerLib.h>
+ 
+ 
+-FBCON_POSITION m_Position;
+-FBCON_POSITION m_MaxPosition;
+-FBCON_COLOR    m_Color;
+-BOOLEAN        m_Initialized = FALSE;
++/* cerro: общее состояние консоли */
++#define FBCON_SHARED_MAGIC   SIGNATURE_32 ('C', 'R', 'F', 'B')
++#define FBCON_SHARED_OFFSET  0x01000000
++
++typedef struct {
++  UINT32          Magic;
++  FBCON_POSITION  Position;
++  FBCON_POSITION  MaxPosition;
++  FBCON_COLOR     Color;
++  BOOLEAN         Initialized;
++  UINTN           LineNumber;
++  BOOLEAN         AtLineStart;
++} FBCON_SHARED;
++
++STATIC FBCON_SHARED *CONST  mFb = (FBCON_SHARED *)(UINTN)(
++  FixedPcdGet32 (PcdMipiFrameBufferAddress) + FBCON_SHARED_OFFSET);
++
++#define m_Position     (mFb->Position)
++#define m_MaxPosition  (mFb->MaxPosition)
++#define m_Color        (mFb->Color)
++#define m_Initialized  (mFb->Initialized)
+ 
+ UINTN gWidth = FixedPcdGet32(PcdMipiFrameBufferWidth);
+ // Reserve half screen for output
+@@ -41,6 +58,15 @@ SerialPortInitialize(VOID)
+ {
+   UINTN InterruptState = 0;
+ 
++  // Общая страница живёт в DDR, при первом заходе там мусор:
++  // опознаём её по метке и только тогда доверяем остальным полям.
++  if (mFb->Magic != FBCON_SHARED_MAGIC) {
++    mFb->Magic       = FBCON_SHARED_MAGIC;
++    mFb->Initialized = FALSE;
++    mFb->LineNumber  = 0;
++    mFb->AtLineStart = TRUE;
++  }
++
+   // Prevent dup initialization
+   if (m_Initialized)
+     return RETURN_SUCCESS;
+@@ -93,6 +119,9 @@ void FbConReset(void)
+   // Reset color.
+   m_Color.Foreground = FB_BGRA8888_WHITE;
+   m_Color.Background = FB_BGRA8888_BLACK;
++
++  /* cerro: чистка экрана при запуске */
++  ResetFb();
+ }
+ 
+ void FbConPutCharWithFactor(char c, int type, unsigned scale_factor)
+@@ -150,6 +179,8 @@ newline:
+   m_Position.x = 0;
+   if (m_Position.y >= m_MaxPosition.y - scale_factor) {
+     FbConFlush();
++    /* cerro: чистка экрана при завороте */
++    ResetFb();
+     m_Position.y = 0;
+ 
+     if (intstate)
+@@ -297,16 +328,185 @@ void FbConFlush(void)
+       (total_x * total_y * bytes_per_bpp));
+ }
+ 
++/* cerro: журнал в память.
++
++   Адрес внутри "RAM Console region" (0xD7E00000 + 0x200000) — области
++   ramoops, которой UEFI не пользуется. Выбор вынужденный: штатная
++   md_UEFI_LOG по 0x81CE4000 в дампе приходит зашифрованной. TZ перед
++   уходом в режим дампа шифрует диагностические области на месте (ключ
++   лежит в md_TZ_AES_KEY завёрнутым под ключ устройства), и по снятым
++   областям это видно однозначно: у md_XBL_LOG, md_UEFI_LOG, md_TZ_DIAG
++   0,3 % нулей и ни одного повторяющегося 16-байтового блока, тогда как
++   RAM Console, md_CODERAM и md_DATARAM приходят как есть, с нулями.
++
++   Смещение на мегабайт от начала области — чтобы не попасть под заголовок
++   pstore, если его кто-то успеет положить. Метку ищем по всей области. */
++#define CRLOG_ADDR   0xD7F00000ULL
++#define CRLOG_MAGIC  SIGNATURE_32 ('C', 'R', 'L', 'G')
++/* Область RAM Console — 0xD7E00000 + 0x200000, журнал начинается на
++   мегабайт внутрь, так что до конца остаётся ровно мегабайт. Берём чуть
++   меньше, с запасом. */
++#define CRLOG_SIZE   0xF0000
++
++typedef struct {
++  UINT32  Magic;
++  UINT32  Used;
++  UINT8   Text[1];
++} CRLOG_HEADER;
++
++STATIC
++VOID
++CrLogWrite (
++  IN UINT8  *Buffer,
++  IN UINTN  NumberOfBytes
++  )
++{
++  CRLOG_HEADER  *Log  = (CRLOG_HEADER *)(UINTN)CRLOG_ADDR;
++  UINTN          Room = CRLOG_SIZE - 8;
++  UINTN          Index;
++  UINT32         Start;
++
++  if (Log->Magic != CRLOG_MAGIC) {
++    Log->Magic = CRLOG_MAGIC;
++    Log->Used  = 0;
++  }
++
++  Start = Log->Used;
++
++  for (Index = 0; Index < NumberOfBytes; Index++) {
++    if (Log->Used >= Room) {
++      break;
++    }
++
++    Log->Text[Log->Used++] = Buffer[Index];
++  }
++
++  /* Область размечена как WRITE_BACK, поэтому без сброса кэша в DDR
++     останется старое, и дамп покажет мусор вместо журнала. */
++  WriteBackInvalidateDataCacheRange ((VOID *)Log, sizeof (UINT32) * 2);
++  if (Log->Used > Start) {
++    WriteBackInvalidateDataCacheRange (
++        (VOID *)&Log->Text[Start], Log->Used - Start);
++  }
++}
++
++/* cerro: отсев дампа HOB и нумерация строк */
++STATIC CONST CHAR8 *CONST mFbSkipPrefix[] = {
++  "Memory Allocation",
++  "FV Hob",
++  "FV2 Hob",
++  "!!!!!!!!",
++  "Running on older version",
++  "Locate DTBExtnProtocol failed",
++  "Failed to Locate DTBExtnProtocol",
++  " V",
++  "V1",
++  "V2",
++  "V3",
++  "Stack dump",
++  "  0000",
++  "> 0000",
++};
++
++#define mFbLineNumber   (mFb->LineNumber)
++#define mFbAtLineStart  (mFb->AtLineStart)
++
++STATIC
++BOOLEAN
++FbConSkipLine (IN UINT8 *Buffer, IN UINTN NumberOfBytes)
++{
++  UINTN  Which;
++  UINTN  Index;
++  UINTN  Skip = 0;
++
++  /* DebugLib нередко начинает запись с перевода строки — пропускаем его,
++     иначе сравнение по началу строки не срабатывает. */
++  while ((Skip < NumberOfBytes) &&
++         ((Buffer[Skip] == '\n') || (Buffer[Skip] == '\r')))
++  {
++    Skip++;
++  }
++
++  for (Which = 0; Which < ARRAY_SIZE (mFbSkipPrefix); Which++) {
++    CONST CHAR8  *Prefix = mFbSkipPrefix[Which];
++
++    for (Index = 0; Prefix[Index] != 0; Index++) {
++      if (((Skip + Index) >= NumberOfBytes) ||
++          (Buffer[Skip + Index] != (UINT8)Prefix[Index]))
++      {
++        break;
++      }
++    }
++
++    if (Prefix[Index] == 0) {
++      return TRUE;
++    }
++  }
++
++  return FALSE;
++}
++
++/* Номер в начале строки: разрыв в нумерации сразу выдаёт затёртое. */
++STATIC
++VOID
++FbConLineTag (VOID)
++{
++  UINTN  Value = ++mFbLineNumber;
++  CHAR8  Tag[4];
++  UINTN  Index;
++
++  Tag[0] = (CHAR8)('0' + (Value / 100) % 10);
++  Tag[1] = (CHAR8)('0' + (Value / 10) % 10);
++  Tag[2] = (CHAR8)('0' + Value % 10);
++  Tag[3] = ' ';
++
++  for (Index = 0; Index < sizeof (Tag); Index++) {
++    FbConPutCharWithFactor (Tag[Index], FBCON_COMMON_MSG, SCALE_FACTOR);
++  }
++}
++
++/* cerro: сколько строк показывать на экране.
++
++   Вывод на кадр дорог: прокрутка на строку пересылает весь кадр, а это
++   11 МБ, и на подробной трассировке загрузка просто встанет. Журнал мы
++   теперь забираем из памяти, поэтому экран нужен лишь как страховка на
++   случай, если дамп снять не удастся — первых строк для этого хватает. */
++#define CRLOG_SCREEN_LINES  100
++
+ UINTN
+ EFIAPI
+ SerialPortWrite(IN UINT8 *Buffer, IN UINTN NumberOfBytes)
+ {
++  if (FbConSkipLine (Buffer, NumberOfBytes)) {
++    return NumberOfBytes;
++  }
++
++  CrLogWrite (Buffer, NumberOfBytes);
++
++  if (mFbLineNumber > CRLOG_SCREEN_LINES) {
++    return NumberOfBytes;
++  }
++
++  /* Keep screen clear of tick/ASSERT spam so Loading driver lines stay visible. */
++  if ((NumberOfBytes >= 5 && Buffer[0] == 't' && Buffer[1] == 'i' && Buffer[2] == 'c' && Buffer[3] == 'k') ||
++      (NumberOfBytes >= 6 && Buffer[0] == 'A' && Buffer[1] == 'S' && Buffer[2] == 'S' && Buffer[3] == 'E'))
++  {
++    return NumberOfBytes;
++  }
++
+   UINT8 *CONST Final          = &Buffer[NumberOfBytes];
+   UINTN        InterruptState = ArmGetInterruptState();
+   ArmDisableInterrupts();
+ 
+   while (Buffer < Final) {
+-    FbConPutCharWithFactor(*Buffer++, FBCON_COMMON_MSG, SCALE_FACTOR);
++    UINT8  Ch = *Buffer++;      /* cerro: нумерация */
++
++    if (mFbAtLineStart && (Ch != '\n')) {
++      FbConLineTag ();
++    }
++
++    mFbAtLineStart = (BOOLEAN)(Ch == '\n');
++    FbConPutCharWithFactor (Ch, FBCON_COMMON_MSG, SCALE_FACTOR);
+   }
+ 
+   if (InterruptState)
+diff --git a/Silicon/Qualcomm/QcomPkg/PrePi/Pi.c b/Silicon/Qualcomm/QcomPkg/PrePi/Pi.c
+index 6639f62..a5f4400 100755
+--- a/Silicon/Qualcomm/QcomPkg/PrePi/Pi.c
++++ b/Silicon/Qualcomm/QcomPkg/PrePi/Pi.c
+@@ -4,6 +4,9 @@
+ #include <Pi/PiBootMode.h>
+ 
+ #include <Library/PrePiLib.h>
++
++// Отладка закраской: UART наружу не выведен, сообщения DEBUG уходят
++// в никуда. Определена в PlatformPrePiLib/PlatformUtils.c.
+ #include <Library/PrintLib.h>
+ #include <Library/PrePiHobListPointerLib.h>
+ #include <Library/CacheMaintenanceLib.h>
+diff --git a/build.sh b/build.sh
+index d67e9bf..df5b555 100755
+--- a/build.sh
++++ b/build.sh
+@@ -50,7 +50,14 @@ function _build(){
+ 	source "${_EDK2}/edksetup.sh"
+ 	[ -d "${WORKSPACE}" ]||mkdir "${WORKSPACE}"
+ 	set -x
+-	make -C "${_EDK2}/BaseTools"||exit "$?"
++	# BaseTools пересобираются только если их нет. Закреплённая здесь edk2
++	# от января 2023, и её PCCTS/antlr современным gcc не собирается: старые
++	# объявления функций теперь ошибка. Готовые двоичные файлы берутся от
++	# свежего edk2 — форматы FFS и FV между версиями не менялись.
++	if [ ! -x "${_EDK2}/BaseTools/Source/C/bin/GenFw" ]
++	then make -C "${_EDK2}/BaseTools"||exit "$?"
++	else echo "BaseTools уже собраны, пропускаю"
++	fi
+ 
+ 	SPLIT_DSDT=false
+ 	EXT=""

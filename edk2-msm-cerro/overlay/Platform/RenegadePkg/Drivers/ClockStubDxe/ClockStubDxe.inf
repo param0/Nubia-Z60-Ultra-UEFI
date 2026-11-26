@@ -1,0 +1,34 @@
+## @file
+#  Заглушка протокола тактирования Qualcomm.
+#
+#  Настоящий ClockDxe из стоковой прошивки на нашем порту зависает, а без
+#  gEfiClockProtocolGuid падает UFSDxe. Подробности — в ClockStubDxe.c.
+##
+[Defines]
+  INF_VERSION                    = 0x00010006
+  BASE_NAME                      = ClockStubDxe
+  FILE_GUID                      = 5A3C7E12-9D48-4B6F-A0C7-3E81F2B45D09
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = ClockStubDxeInitialize
+
+[Sources]
+  ClockStubDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/Qualcomm/QcomPkg/QcomPkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+
+[Protocols]
+  gEfiClockProtocolGuid                  ## PRODUCES
+
+[Depex]
+  TRUE
