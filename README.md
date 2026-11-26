@@ -8,7 +8,7 @@
 Custom **EDK2 / `edk2-msm`** UEFI firmware for **Nubia Z60 Ultra (`cerro` / `NX721J`, Qualcomm SM8650 / Snapdragon 8 Gen 3)** with a graphical triple-boot menu supporting:
 - **Arch Linux ARM (`aarch64`)** via `systemd-boot` (`\EFI\linux\bootaa64.efi`)
 - **Stock Android** (`\EFI\android\boot.img`)
-- **AERA Recovery** (`\EFI\recovery\recovery.img`)
+- **[AERA Recovery](https://github.com/param0/aera-cerro-build)** (`\EFI\recovery\recovery.img`)
 
 Prebuilt AVB-signed UEFI image (`boot-uefi-cerro.img`) is available in **[Releases](https://github.com/param0/Nubia-Z60-Ultra-UEFI/releases)**.
 
@@ -25,6 +25,32 @@ Prebuilt AVB-signed UEFI image (`boot-uefi-cerro.img`) is available in **[Releas
    - Reclassified high RAM regions from `Reserv` to `Conv` so Linux sees the full **10 GiB (`9.8 GiB` usable)** RAM.
 3. **AVB v2 Signing:**
    - Signed the resulting boot image with `avbtool` (`testkey_rsa2048.pem`, 96 MiB partition size) so the unlocked Nubia bootloader boots it cleanly from `boot_a`.
+
+<details>
+<summary><b>Technical Deep-Dive: Full Bring-up Log & Explanations (Click to expand)</b></summary>
+
+### 1. Porting `edk2-msm` to Qualcomm SM8650 (`cerro` / `NX721J`)
+- **Extracting Proprietary DXE/XBL Blobs:** Qualcomm SM8650 requires vendor DXE drivers (UFS, PMIC, display panel init, clocks, SMMU) from the stock firmware. Using `port/collect-fw.sh`, `port/import-blobs.py`, and `port/patch-blobs.py`, we extracted and integrated the required firmware binaries into `Platform/Nubia/sm8650` and `Platform/Qualcomm/sm8650`.
+- **Early Boot Debugging (`FrameBufferSerialPortLib.c`):** Without UART access on a sealed phone, we extended `FrameBufferSerialPortLib.c` (+210 lines) to render real-time EDK2/DXE logs directly onto the `1116×2480` OLED framebuffer so every hang, exception, or driver failure could be diagnosed on-screen.
+- **Custom DXE Drivers (`ClockStubDxe`, `IortDtDxe`) & Storage Workarounds:** Added `ClockStubDxe` and `IortDtDxe` under `Platform/RenegadePkg/Drivers/` and patched UFS/ICE init (`port/patch-ice-skip.py`, `port/patch-ufs-timeout.py`) so UEFI reliably enumerates UFS LUNs (`sda`, `sde`, etc.) and mounts the FAT32 `ESP` partition.
+
+### 2. Fixing the 600 MiB RAM Bug → Full 10 GiB RAM (`PlatformMemoryMapLib.c`)
+- **Problem:** When first booting mainline Linux `7.2` through UEFI, `free -h` reported only ~600 MiB of total RAM, causing immediate OOM kills when starting systemd/Phosh.
+- **Root Cause:** In `Silicon/Qualcomm/sm8650/Library/PlatformMemoryMapLib/PlatformMemoryMapLib.c`, the high physical RAM regions (`0x880000000` and above) were marked as `Reserv` (EFI Reserved Memory) instead of `Conv` (EFI Conventional Memory), so the Linux EFI stub excluded 9+ GiB of RAM from the kernel memory map.
+- **Fix:** Changed the high RAM regions from `Reserv` to `Conv` in `PlatformMemoryMapLib.c`, rebuilt `boot-cerro.img`, and re-signed with AVB v2. Linux now sees **`9.8 GiB` usable RAM (10 GiB)** cleanly.
+
+### 3. Custom Graphical Triple-Boot Menu (`BootMenu/`)
+- Built a standalone UEFI application (`BootMenu.c`, `Config.c`, `Draw.c`, `Png.c`, `Font.c`) configured via `menu.conf` on the ESP partition.
+- Supports hardware Volume Up / Volume Down / Power button navigation, countdown auto-boot, and chainloading:
+  - `\EFI\linux\bootaa64.efi` (`systemd-boot` → Arch Linux ARM)
+  - `\EFI\android\boot.img` (Stock Android)
+  - `\EFI\recovery\recovery.img` (AERA Recovery)
+
+### 4. AVB v2 Signing & Qualcomm Watchdog Notes
+- Nubia Z60 Ultra's `boot_a` partition is `100663296` bytes (96 MiB) and verifies an AVB hash footer even with an unlocked bootloader. Signing with `avbtool add_hash_footer --algorithm SHA256_RSA2048 --key testkey_rsa2048.pem` produces a clean bootable `boot-uefi-cerro.img`.
+- **Why we recommend AERA Recovery instead of UEFI Mass Storage:** In UEFI Mass Storage mode, the Qualcomm hardware watchdog triggers a hard reset after ~90–120 seconds of sustained I/O. **AERA Recovery** runs a full Linux kernel that pets the watchdog and transfers images over ADB at ~230 MB/s.
+
+</details>
 
 ---
 

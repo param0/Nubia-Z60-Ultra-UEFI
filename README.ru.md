@@ -8,7 +8,7 @@
 Кастомная прошивка **EDK2 / `edk2-msm`** UEFI для **Nubia Z60 Ultra (`cerro` / `NX721J`, Qualcomm SM8650 / Snapdragon 8 Gen 3)** с графическим меню тройной загрузки:
 - **Arch Linux ARM (`aarch64`)** через `systemd-boot` (`\EFI\linux\bootaa64.efi`)
 - **Стоковый Android** (`\EFI\android\boot.img`)
-- **AERA Recovery** (`\EFI\recovery\recovery.img`)
+- **[AERA Recovery](https://github.com/param0/aera-cerro-build)** (`\EFI\recovery\recovery.img`)
 
 Готовый подписанный (AVB v2) образ **`boot-uefi-cerro.img`** лежит в **[Релизах (Releases)](https://github.com/param0/Nubia-Z60-Ultra-UEFI/releases)**.
 
@@ -24,6 +24,32 @@
    - Перевели верхние регионы ОЗУ из `Reserv` в `Conv` — теперь Linux видит полные **10 ГБ (`9.8 GiB` доступно)**.
 3. **Подпись AVB v2:**
    - Образ подписан через `avbtool` (`testkey_rsa2048.pem`, размер раздела 96 МБ / `100663296` байт), поэтому разблокированный загрузчик Nubia запускает его из `boot_a` без ошибок.
+
+<details>
+<summary><b>Подробный технический разбор: что именно было сделано и как решались проблемы (нажмите, чтобы раскрыть)</b></summary>
+
+### 1. Портирование `edk2-msm` на Qualcomm SM8650 (`cerro` / `NX721J`)
+- **Извлечение проприетарных DXE/XBL-бинарников:** На SM8650 для инициализации UFS, PMIC, экрана, тактирования и SMMU в UEFI требуются родные DXE-драйверы из прошивки телефона. С помощью скриптов `port/collect-fw.sh`, `port/import-blobs.py` и `port/patch-blobs.py` бинарники были извлечены и интегрированы в `Platform/Nubia/sm8650` и `Platform/Qualcomm/sm8650`.
+- **Отладка раннего старта на экране (`FrameBufferSerialPortLib.c`):** Так как на собранном телефоне нет UART, мы расширили `FrameBufferSerialPortLib.c` (+210 строк) для вывода логов EDK2/DXE прямо на OLED-фреймбуфер `1116×2480`, что позволило видеть каждое зависание и исключение прямо на экране.
+- **Кастомные DXE-драйверы (`ClockStubDxe`, `IortDtDxe`) и фиксы UFS:** Добавлены `ClockStubDxe` и `IortDtDxe` в `Platform/RenegadePkg/Drivers/`, а также патчи инициализации UFS/ICE (`port/patch-ice-skip.py`, `port/patch-ufs-timeout.py`), благодаря чему UEFI стабильно видит разделы UFS (`sda`, `sde`) и монтирует FAT32-раздел `ESP`.
+
+### 2. Исправление бага «600 МБ ОЗУ» → полные 10 ГБ ОЗУ (`PlatformMemoryMapLib.c`)
+- **Проблема:** При первом запуске mainline Linux `7.2` через UEFI команда `free -h` показывала всего ~600 МБ ОЗУ — система мгновенно падала по OOM при старте systemd/Phosh.
+- **Причина:** В файле `Silicon/Qualcomm/sm8650/Library/PlatformMemoryMapLib/PlatformMemoryMapLib.c` верхние регионы физической памяти (`0x880000000` и выше) были помечены как `Reserv` (EFI Reserved Memory) вместо `Conv` (EFI Conventional Memory), поэтому EFI-стаб Linux отбрасывал более 9 ГБ памяти.
+- **Решение:** Перевели верхние регионы ОЗУ из `Reserv` в `Conv`, пересобрали `boot-cerro.img` и переподписали AVB v2. Теперь Linux стабильно видит **`9.8 GiB` доступной ОЗУ (10 ГБ)**.
+
+### 3. Графическое меню тройной загрузки (`BootMenu/`)
+- Написано отдельное UEFI-приложение (`BootMenu.c`, `Config.c`, `Draw.c`, `Png.c`, `Font.c`), настраиваемое через `menu.conf` на разделе ESP.
+- Поддерживает управление кнопками Громкость +/- и Питание, таймер автозагрузки и запуск:
+  - `\EFI\linux\bootaa64.efi` (`systemd-boot` → Arch Linux ARM)
+  - `\EFI\android\boot.img` (Стоковый Android)
+  - `\EFI\recovery\recovery.img` (AERA Recovery)
+
+### 4. Подпись AVB v2 и почему для прошивки нужен AERA Recovery
+- Раздел `boot_a` на Nubia Z60 Ultra имеет размер `100663296` байт (96 МБ) и проверяет наличие AVB hash footer даже при разблокированном загрузчике. Подпись через `avbtool add_hash_footer --algorithm SHA256_RSA2048 --key testkey_rsa2048.pem` даёт корректный загрузочный `boot-uefi-cerro.img`.
+- **Почему не UEFI Mass Storage:** В режиме UEFI Mass Storage аппаратный watchdog Qualcomm перезагружает телефон через ~90–120 секунд длительной записи. В **AERA Recovery** работает полноценное ядро Linux, watchdog обслуживается, а передача образов по ADB идёт на скорости ~230 МБ/с.
+
+</details>
 
 ---
 
