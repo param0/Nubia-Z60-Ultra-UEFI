@@ -71,26 +71,89 @@ VOID DrawFill (IN CANVAS *C, INTN X, INTN Y, INTN W, INTN H, UINT32 Rgb)
   }
 }
 
-/** Скруглённый прямоугольник. Углы считаются по окружности, без сглаживания:
-    на экране телефона с его плотностью ступенька не видна, а код вдвое проще. */
-VOID DrawRounded (IN CANVAS *C, INTN X, INTN Y, INTN W, INTN H, INTN R, UINT32 Rgb)
+STATIC VOID BlendPixel (IN CANVAS *C, INTN X, INTN Y, UINT32 Rgb, UINT32 Alpha)
 {
-  INTN y, dx, dy, cut;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL *D;
+  UINT8 Rr, Gg, Bb;
 
-  if (R <= 0) { DrawFill (C, X, Y, W, H, Rgb); return; }
+  if (X < 0 || X >= (INTN)C->W || Y < 0 || Y >= (INTN)C->H || Alpha == 0) { return; }
+  Rr = (UINT8)((Rgb >> 16) & 0xFF);
+  Gg = (UINT8)((Rgb >> 8)  & 0xFF);
+  Bb = (UINT8)(Rgb & 0xFF);
+  D  = &C->Back[Y * C->W + X];
+  if (Alpha >= 255) {
+    D->Red = Rr; D->Green = Gg; D->Blue = Bb;
+  } else {
+    UINT32 Inv = 255 - Alpha;
+    D->Red   = (UINT8)((Rr * Alpha + D->Red   * Inv) / 255);
+    D->Green = (UINT8)((Gg * Alpha + D->Green * Inv) / 255);
+    D->Blue  = (UINT8)((Bb * Alpha + D->Blue  * Inv) / 255);
+  }
+}
+
+STATIC UINT32 LerpRgb (UINT32 C0, UINT32 C1, INTN Num, INTN Den)
+{
+  INTN r0, g0, b0, r1, g1, b1;
+  if (Den <= 0) { return C0; }
+  if (Num <= 0) { return C0; }
+  if (Num >= Den) { return C1; }
+  r0 = (INTN)((C0 >> 16) & 0xFF); g0 = (INTN)((C0 >> 8) & 0xFF); b0 = (INTN)(C0 & 0xFF);
+  r1 = (INTN)((C1 >> 16) & 0xFF); g1 = (INTN)((C1 >> 8) & 0xFF); b1 = (INTN)(C1 & 0xFF);
+  return ((UINT32)(r0 + (r1 - r0) * Num / Den) << 16) |
+         ((UINT32)(g0 + (g1 - g0) * Num / Den) << 8)  |
+         ((UINT32)(b0 + (b1 - b0) * Num / Den));
+}
+
+/** Скруглённый прямоугольник с вертикальным градиентом и 4x4 субпиксельным
+    anti-aliasing по углам — идеально гладкие края на HiDPI OLED. */
+VOID DrawRoundedGradV (IN CANVAS *C, INTN X, INTN Y, INTN W, INTN H, INTN R, UINT32 TopRgb, UINT32 BotRgb)
+{
+  INTN y, x;
+  if (W <= 0 || H <= 0) { return; }
+  if (R < 0) { R = 0; }
   if (R > W / 2) { R = W / 2; }
   if (R > H / 2) { R = H / 2; }
 
-  DrawFill (C, X, Y + R, W, H - 2 * R, Rgb);
-  for (y = 0; y < R; y++) {
-    dy  = R - y;
-    cut = R;
-    for (dx = 0; dx < R; dx++) {
-      if ((R - dx) * (R - dx) + dy * dy <= R * R) { cut = dx; break; }
+  for (y = 0; y < H; y++) {
+    UINT32 RowRgb = (TopRgb == BotRgb) ? TopRgb : LerpRgb (TopRgb, BotRgb, y, H - 1);
+    INTN   py     = Y + y;
+    if (py < 0 || py >= (INTN)C->H) { continue; }
+
+    if (R == 0 || (y >= R && y < H - R)) {
+      DrawFill (C, X, py, W, 1, RowRgb);
+    } else {
+      INTN dyBase = (y < R) ? (R - 1 - y) : (y - (H - R));
+      INTN r2     = (R * 4) * (R * 4);
+      // Средняя сплошная часть строки
+      if (W > 2 * R) {
+        DrawFill (C, X + R, py, W - 2 * R, 1, RowRgb);
+      }
+      // Левый и правый угловые пиксели с 4x4 суперсэмплингом
+      for (x = 0; x < R; x++) {
+        INTN dxBase = R - 1 - x;
+        INTN cov = 0, sy, sx;
+        for (sy = 0; sy < 4; sy++) {
+          INTN dy4 = dyBase * 4 + sy;
+          for (sx = 0; sx < 4; sx++) {
+            INTN dx4 = dxBase * 4 + sx;
+            if (dx4 * dx4 + dy4 * dy4 <= r2) {
+              cov++;
+            }
+          }
+        }
+        if (cov > 0) {
+          UINT32 Alpha = (UINT32)(cov * 255 / 16);
+          BlendPixel (C, X + x, py, RowRgb, Alpha);
+          BlendPixel (C, X + W - 1 - x, py, RowRgb, Alpha);
+        }
+      }
     }
-    DrawFill (C, X + cut, Y + y, W - 2 * cut, 1, Rgb);
-    DrawFill (C, X + cut, Y + H - 1 - y, W - 2 * cut, 1, Rgb);
   }
+}
+
+VOID DrawRounded (IN CANVAS *C, INTN X, INTN Y, INTN W, INTN H, INTN R, UINT32 Rgb)
+{
+  DrawRoundedGradV (C, X, Y, W, H, R, Rgb, Rgb);
 }
 
 /** Наложение BGRA с альфой и масштабированием ближайшим соседом.
@@ -238,5 +301,201 @@ VOID DrawText (IN CANVAS *C, INTN X, INTN Y, IN CHAR16 *S, UINT32 Rgb, BOOLEAN B
       }
     }
     Pen += G->Advance;
+  }
+}
+
+
+VOID DrawRoundedOutline (IN CANVAS *C, INTN X, INTN Y, INTN W, INTN H, INTN R,
+                         INTN Thick, UINT32 BorderRgb, UINT32 FillRgb)
+{
+  DrawRounded (C, X, Y, W, H, R, BorderRgb);
+  if (W > 2 * Thick && H > 2 * Thick) {
+    INTN Ir = (R > Thick) ? (R - Thick) : 0;
+    DrawRounded (C, X + Thick, Y + Thick, W - 2 * Thick, H - 2 * Thick, Ir, FillRgb);
+  }
+}
+
+VOID DrawRoundedOutlineGradV (IN CANVAS *C, INTN X, INTN Y, INTN W, INTN H, INTN R,
+                              INTN Thick, UINT32 BorderRgb, UINT32 TopRgb, UINT32 BotRgb)
+{
+  DrawRounded (C, X, Y, W, H, R, BorderRgb);
+  if (W > 2 * Thick && H > 2 * Thick) {
+    INTN Ir = (R > Thick) ? (R - Thick) : 0;
+    DrawRoundedGradV (C, X + Thick, Y + Thick, W - 2 * Thick, H - 2 * Thick, Ir, TopRgb, BotRgb);
+  }
+}
+
+VOID DrawCircle (IN CANVAS *C, INTN Cx, INTN Cy, INTN R, UINT32 Rgb)
+{
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL P = RgbToPixel (Rgb);
+  INTN dy, dx, px, py;
+
+  if (R <= 0) { return; }
+  for (dy = -R; dy <= R; dy++) {
+    py = Cy + dy;
+    if (py < 0 || py >= (INTN)C->H) { continue; }
+    for (dx = -R; dx <= R; dx++) {
+      if (dx * dx + dy * dy <= R * R) {
+        px = Cx + dx;
+        if (px >= 0 && px < (INTN)C->W) {
+          C->Back[py * C->W + px] = P;
+        }
+      }
+    }
+  }
+}
+
+STATIC VOID DrawLineThick (IN CANVAS *C, INTN X0, INTN Y0, INTN X1, INTN Y1, INTN R, UINT32 Rgb)
+{
+  INTN Dx = (X1 > X0) ? (X1 - X0) : (X0 - X1);
+  INTN Dy = (Y1 > Y0) ? (Y1 - Y0) : (Y0 - Y1);
+  INTN Steps = (Dx > Dy) ? Dx : Dy;
+  INTN i;
+
+  if (Steps == 0) { DrawCircle (C, X0, Y0, R, Rgb); return; }
+  for (i = 0; i <= Steps; i++) {
+    INTN X = X0 + (X1 - X0) * i / Steps;
+    INTN Y = Y0 + (Y1 - Y0) * i / Steps;
+    DrawCircle (C, X, Y, R, Rgb);
+  }
+}
+
+/** Векторные Material-иконки (вместо голых букв A/R/B/E). */
+VOID DrawMaterialIcon (IN CANVAS *C, ICON_KIND Kind, INTN X, INTN Y, INTN S, UINT32 Fg)
+{
+  INTN Cx = X + S / 2;
+  INTN Cy = Y + S / 2;
+  INTN T  = S / 14;
+  if (T < 2) { T = 2; }
+
+  switch (Kind) {
+    case IconAndroid:
+      // Голова робота Android: полукруг + две антенны + глаза
+      DrawCircle (C, Cx, Cy + S / 10, S * 28 / 100, Fg);
+      DrawFill (C, Cx - S * 30 / 100, Cy + S / 10, S * 60 / 100, S * 30 / 100, C->Back[(Y + 2) * C->W + (X + 2)].Red << 16 | C->Back[(Y + 2) * C->W + (X + 2)].Green << 8 | C->Back[(Y + 2) * C->W + (X + 2)].Blue);
+      DrawFill (C, Cx - S * 28 / 100, Cy + S / 10, S * 56 / 100, S * 10 / 100, Fg);
+      DrawLineThick (C, Cx - S * 14 / 100, Cy - S * 12 / 100, Cx - S * 24 / 100, Cy - S * 28 / 100, T / 2 + 1, Fg);
+      DrawLineThick (C, Cx + S * 14 / 100, Cy - S * 12 / 100, Cx + S * 24 / 100, Cy - S * 28 / 100, T / 2 + 1, Fg);
+      {
+        EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgP = C->Back[(Y + 2) * C->W + (X + 2)];
+        UINT32 BgCol = ((UINT32)BgP.Red << 16) | ((UINT32)BgP.Green << 8) | BgP.Blue;
+        DrawCircle (C, Cx - S * 11 / 100, Cy - S * 2 / 100, T, BgCol);
+        DrawCircle (C, Cx + S * 11 / 100, Cy - S * 2 / 100, T, BgCol);
+      }
+      break;
+
+    case IconLinux:
+      // Силуэт вершины Arch Linux (треугольный шеврон)
+      DrawLineThick (C, Cx, Cy - S * 28 / 100, Cx - S * 24 / 100, Cy + S * 26 / 100, T, Fg);
+      DrawLineThick (C, Cx, Cy - S * 28 / 100, Cx + S * 24 / 100, Cy + S * 26 / 100, T, Fg);
+      DrawLineThick (C, Cx - S * 14 / 100, Cy + S * 10 / 100, Cx, Cy - S * 2 / 100, T, Fg);
+      DrawLineThick (C, Cx + S * 14 / 100, Cy + S * 10 / 100, Cx, Cy - S * 2 / 100, T, Fg);
+      break;
+
+    case IconWindows:
+      // Четыре плитки Windows (Material Grid)
+      {
+        INTN G = S * 4 / 100;
+        INTN Q = S * 22 / 100;
+        if (G < 2) { G = 2; }
+        DrawRounded (C, Cx - G - Q, Cy - G - Q, Q, Q, 3, Fg);
+        DrawRounded (C, Cx + G,     Cy - G - Q, Q, Q, 3, Fg);
+        DrawRounded (C, Cx - G - Q, Cy + G,     Q, Q, 3, Fg);
+        DrawRounded (C, Cx + G,     Cy + G,     Q, Q, 3, Fg);
+      }
+      break;
+
+    case IconIos:
+      // Силуэт яблока (HackiOS / iOS)
+      {
+        EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgP = C->Back[(Y + 2) * C->W + (X + 2)];
+        UINT32 BgCol = ((UINT32)BgP.Red << 16) | ((UINT32)BgP.Green << 8) | BgP.Blue;
+        DrawCircle (C, Cx - S * 9 / 100, Cy + S * 4 / 100, S * 19 / 100, Fg);
+        DrawCircle (C, Cx + S * 9 / 100, Cy + S * 4 / 100, S * 19 / 100, Fg);
+        // Вырез справа (укус)
+        DrawCircle (C, Cx + S * 25 / 100, Cy + S * 1 / 100, S * 11 / 100, BgCol);
+        // Листик сверху
+        DrawLineThick (C, Cx + S * 1 / 100, Cy - S * 15 / 100, Cx + S * 9 / 100, Cy - S * 26 / 100, T / 2 + 1, Fg);
+      }
+      break;
+
+    case IconUsb:
+      // Трезубец USB
+      DrawLineThick (C, Cx, Cy + S * 26 / 100, Cx, Cy - S * 24 / 100, T, Fg);
+      DrawCircle (C, Cx, Cy + S * 26 / 100, T + 3, Fg);
+      DrawLineThick (C, Cx, Cy + S * 8 / 100, Cx - S * 18 / 100, Cy - S * 6 / 100, T - 1, Fg);
+      DrawCircle (C, Cx - S * 18 / 100, Cy - S * 10 / 100, T + 2, Fg);
+      DrawLineThick (C, Cx, Cy + S * 2 / 100, Cx + S * 18 / 100, Cy - S * 12 / 100, T - 1, Fg);
+      DrawFill (C, Cx + S * 18 / 100 - T - 1, Cy - S * 16 / 100 - T, (T + 2) * 2, (T + 2) * 2, Fg);
+      // Стрелка на вершине
+      DrawLineThick (C, Cx, Cy - S * 28 / 100, Cx - S * 8 / 100, Cy - S * 18 / 100, T - 1, Fg);
+      DrawLineThick (C, Cx, Cy - S * 28 / 100, Cx + S * 8 / 100, Cy - S * 18 / 100, T - 1, Fg);
+      break;
+
+    case IconGames:
+      // Геймпад: скруглённый корпус + крестовина + две кнопки
+      DrawRounded (C, Cx - S * 30 / 100, Cy - S * 16 / 100, S * 60 / 100, S * 32 / 100, S * 14 / 100, Fg);
+      {
+        EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgP = C->Back[(Y + 2) * C->W + (X + 2)];
+        UINT32 BgCol = ((UINT32)BgP.Red << 16) | ((UINT32)BgP.Green << 8) | BgP.Blue;
+        DrawFill (C, Cx - S * 20 / 100, Cy - T / 2, S * 16 / 100, T, BgCol);
+        DrawFill (C, Cx - S * 12 / 100 - T / 2, Cy - S * 8 / 100, T, S * 16 / 100, BgCol);
+        DrawCircle (C, Cx + S * 12 / 100, Cy - S * 4 / 100, T, BgCol);
+        DrawCircle (C, Cx + S * 20 / 100, Cy + S * 4 / 100, T, BgCol);
+      }
+      break;
+
+    case IconSettings:
+      // Три ползунка (Material Tune / Settings)
+      DrawLineThick (C, Cx - S * 24 / 100, Cy - S * 16 / 100, Cx + S * 24 / 100, Cy - S * 16 / 100, T / 2 + 1, Fg);
+      DrawCircle (C, Cx - S * 8 / 100, Cy - S * 16 / 100, T + 2, Fg);
+      DrawLineThick (C, Cx - S * 24 / 100, Cy, Cx + S * 24 / 100, Cy, T / 2 + 1, Fg);
+      DrawCircle (C, Cx + S * 10 / 100, Cy, T + 2, Fg);
+      DrawLineThick (C, Cx - S * 24 / 100, Cy + S * 16 / 100, Cx + S * 24 / 100, Cy + S * 16 / 100, T / 2 + 1, Fg);
+      DrawCircle (C, Cx - S * 4 / 100, Cy + S * 16 / 100, T + 2, Fg);
+      break;
+
+    case IconRecovery:
+      // Медицинский/восстановительный крест в скруглённом контуре
+      DrawRounded (C, Cx - S * 8 / 100, Cy - S * 24 / 100, S * 16 / 100, S * 48 / 100, 4, Fg);
+      DrawRounded (C, Cx - S * 24 / 100, Cy - S * 8 / 100, S * 48 / 100, S * 16 / 100, 4, Fg);
+      break;
+
+    case IconBootloader:
+      // Молния Fastboot
+      DrawLineThick (C, Cx + S * 6 / 100, Cy - S * 26 / 100, Cx - S * 12 / 100, Cy + S * 2 / 100, T, Fg);
+      DrawLineThick (C, Cx - S * 12 / 100, Cy + S * 2 / 100, Cx + S * 10 / 100, Cy + S * 2 / 100, T, Fg);
+      DrawLineThick (C, Cx + S * 10 / 100, Cy + S * 2 / 100, Cx - S * 6 / 100, Cy + S * 26 / 100, T, Fg);
+      break;
+
+    case IconEdl:
+      // Треугольник предупреждения с восклицательным знаком
+      DrawLineThick (C, Cx, Cy - S * 26 / 100, Cx - S * 26 / 100, Cy + S * 22 / 100, T, Fg);
+      DrawLineThick (C, Cx, Cy - S * 26 / 100, Cx + S * 26 / 100, Cy + S * 22 / 100, T, Fg);
+      DrawLineThick (C, Cx - S * 26 / 100, Cy + S * 22 / 100, Cx + S * 26 / 100, Cy + S * 22 / 100, T, Fg);
+      DrawLineThick (C, Cx, Cy - S * 8 / 100, Cx, Cy + S * 6 / 100, T, Fg);
+      DrawCircle (C, Cx, Cy + S * 14 / 100, T, Fg);
+      break;
+
+    case IconShell:
+      // Значок терминала >_
+      DrawLineThick (C, Cx - S * 22 / 100, Cy - S * 14 / 100, Cx - S * 4 / 100, Cy, T, Fg);
+      DrawLineThick (C, Cx - S * 22 / 100, Cy + S * 14 / 100, Cx - S * 4 / 100, Cy, T, Fg);
+      DrawLineThick (C, Cx + S * 2 / 100, Cy + S * 14 / 100, Cx + S * 22 / 100, Cy + S * 14 / 100, T, Fg);
+      break;
+
+    case IconBack:
+      // Стрелка назад <-
+      DrawLineThick (C, Cx + S * 20 / 100, Cy, Cx - S * 18 / 100, Cy, T, Fg);
+      DrawLineThick (C, Cx - S * 18 / 100, Cy, Cx - S * 2 / 100, Cy - S * 16 / 100, T, Fg);
+      DrawLineThick (C, Cx - S * 18 / 100, Cy, Cx - S * 2 / 100, Cy + S * 16 / 100, T, Fg);
+      break;
+
+    case IconInfo:
+    default:
+      // Буква i в круге
+      DrawCircle (C, Cx, Cy - S * 16 / 100, T, Fg);
+      DrawLineThick (C, Cx, Cy - S * 4 / 100, Cx, Cy + S * 18 / 100, T, Fg);
+      break;
   }
 }

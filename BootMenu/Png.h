@@ -45,4 +45,7 @@
     Чересстрочный отвергается явно, а не разбирается наполовину. */
 EFI_STATUS PngDecode (CONST UINT8 *Buf, UINTN Size, PNG_PIXEL **Out, UINTN *OutW, UINTN *OutH);
 
+/** Распаковка сырого потока DEFLATE (используется также для Image.gz в AndroidBoot.c). */
+EFI_STATUS InflateRaw (CONST UINT8 *In, UINTN InLen, UINT8 *Out, UINTN OutLen, UINTN *Written);
+
 #endif

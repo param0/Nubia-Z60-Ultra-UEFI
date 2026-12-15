@@ -1,6 +1,6 @@
 /** @file
-  Встроенный растровый шрифт: латиница и кириллица.
-  Создаётся make-font.py из DejaVu Sans Mono, руками не правится.
+  Встроенный растровый шрифт: латиница, кириллица и 简体中文.
+  Создаётся make-font.py из Noto Sans + Noto Sans CJK SC.
 **/
 #ifndef FONT_H_
 #define FONT_H_

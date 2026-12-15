@@ -23,23 +23,37 @@ EFI_STATUS ImageLoadFile (IN EFI_HANDLE ImageHandle, IN CHAR16 *Path,
                           OUT UINTN *W, OUT UINTN *H)
 {
   EFI_STATUS                        Status;
-  EFI_LOADED_IMAGE_PROTOCOL        *Li;
   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
-  EFI_FILE_PROTOCOL                *Root, *File;
+  EFI_FILE_PROTOCOL                *Root = NULL, *File = NULL;
   EFI_FILE_INFO                    *Info;
   UINTN                             InfoSize, Size;
   VOID                             *Buf = NULL;
+  EFI_HANDLE                       *Handles = NULL;
+  UINTN                             Count = 0, i;
 
   *Pixels = NULL; *W = 0; *H = 0;
 
-  Status = gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Li);
-  if (EFI_ERROR (Status)) { return Status; }
-  Status = gBS->HandleProtocol (Li->DeviceHandle, &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
-  if (EFI_ERROR (Status)) { return Status; }
-  Status = Fs->OpenVolume (Fs, &Root);
-  if (EFI_ERROR (Status)) { return Status; }
-  Status = Root->Open (Root, &File, Path, EFI_FILE_MODE_READ, 0);
-  if (EFI_ERROR (Status)) { Root->Close (Root); return Status; }
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid,
+                                    NULL, &Count, &Handles);
+  if (EFI_ERROR (Status) || Count == 0) { return EFI_NOT_FOUND; }
+
+  Status = EFI_NOT_FOUND;
+  for (i = 0; i < Count; i++) {
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
+      continue;
+    }
+    if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+      continue;
+    }
+    Status = Root->Open (Root, &File, Path, EFI_FILE_MODE_READ, 0);
+    if (!EFI_ERROR (Status)) {
+      break;
+    }
+    Root->Close (Root);
+    Root = NULL;
+  }
+  FreePool (Handles);
+  if (EFI_ERROR (Status) || File == NULL) { return EFI_NOT_FOUND; }
 
   InfoSize = sizeof (EFI_FILE_INFO) + 512;
   Info     = AllocateZeroPool (InfoSize);

@@ -9,9 +9,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MENU_DIR = os.path.join(HERE, "edk2-msm/Platform/RenegadePkg/Applications/BootMenu")
-TTF_MAIN = "/usr/share/fonts/noto/NotoSans-Regular.ttf"
-TTF_CJK  = "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"
-SIZES = [("SMALL", 22), ("BIG", 34)]
+TTF_SMALL = "/usr/share/fonts/noto/NotoSans-Medium.ttf"
+TTF_BIG   = "/usr/share/fonts/noto/NotoSans-Bold.ttf"
+TTF_CJK   = "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"
+SIZES = [("SMALL", 22, TTF_SMALL), ("BIG", 36, TTF_BIG)]
 
 def find_cjk_sc_index():
     for idx in range(10):
@@ -26,7 +27,7 @@ def find_cjk_sc_index():
 
 def scan_source_chars():
     extra = set()
-    for fn in ("Lang.c", "BootMenu.c", "Extras.c", "Games.c"):
+    for fn in ("Lang.c", "BootMenu.c", "Extras.c", "Games.c", "AndroidBoot.c", "Touch.c"):
         p = os.path.join(MENU_DIR, fn)
         if not os.path.exists(p):
             continue
@@ -45,8 +46,8 @@ def charset():
     cs += list(scan_source_chars())
     return sorted(set(cs), key=ord)
 
-def render(size_px, cjk_idx):
-    font_main = ImageFont.truetype(TTF_MAIN, size_px)
+def render(size_px, ttf_main, cjk_idx):
+    font_main = ImageFont.truetype(ttf_main, size_px)
     font_cjk  = ImageFont.truetype(TTF_CJK, size_px, index=cjk_idx)
     asc_m, desc_m = font_main.getmetrics()
     asc_c, desc_c = font_cjk.getmetrics()
@@ -72,7 +73,7 @@ def render(size_px, cjk_idx):
 
 def emit():
     cjk_idx = find_cjk_sc_index()
-    print(f"Using main={TTF_MAIN}, cjk={TTF_CJK}[{cjk_idx}]")
+    print(f"Using small={TTF_SMALL}, big={TTF_BIG}, cjk={TTF_CJK}[{cjk_idx}]")
     out_h = [
         "/** @file",
         "  Встроенный растровый шрифт: латиница, кириллица и 简体中文.",
@@ -94,8 +95,8 @@ def emit():
         "**/", "#include \"Font.h\"", ""
     ]
     total = 0
-    for name, px in SIZES:
-        h, glyphs, data = render(px, cjk_idx)
+    for name, px, ttf in SIZES:
+        h, glyphs, data = render(px, ttf, cjk_idx)
         total += len(data)
         body.append(f"STATIC CONST GLYPH mGlyphs{name}[] = {{")
         for code, off, w, adv in glyphs:

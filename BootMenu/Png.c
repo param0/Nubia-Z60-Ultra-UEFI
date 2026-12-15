@@ -335,3 +335,8 @@ Done:
   return Status;
 }
 
+EFI_STATUS InflateRaw (CONST UINT8 *In, UINTN InLen, UINT8 *Out, UINTN OutLen, UINTN *Written)
+{
+  return Inflate (In, InLen, Out, OutLen, Written);
+}
+
