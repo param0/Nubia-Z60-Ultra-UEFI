@@ -3,8 +3,11 @@
 Cross-platform (Windows / Linux / macOS) Interactive Auto-Installer & Partitioner
 for Nubia Z60 Ultra (cerro / NX721J) — EDK2 UEFI + Android + Arch Linux ARM.
 
+Supports ALL UFS storage capacities automatically (256 GB, 512 GB, 1 TB, or custom)
+with no hardcoded partition sizes.
+
 Modes:
-  1. Dual-Boot WITH full userdata backup & restore (apps, data, settings, keys)
+  1. Dual-Boot WITH full userdata backup & restore (apps, data, settings)
   2. Dual-Boot WITHOUT backup (clean wipe of userdata, custom GB split)
   3. Full-Disk Arch Linux ARM (reclaims entire userdata for ESP + Arch ARM)
   4. Flash / Sync UEFI only (no repartitioning)
@@ -13,7 +16,9 @@ Requirements on PC:
   - Python 3.8+
   - Android platform-tools (adb, fastboot) in PATH
 Requirements on Phone (for Modes 1–3):
-  - Booted into custom Recovery (AERA / TWRP / OrangeFox) with adb root & parted
+  - Booted into custom Recovery (AERA / TWRP / OrangeFox) with adb root.
+  - Static aarch64 `sgdisk` is bundled in tools/bin/sgdisk-aarch64 and pushed
+    automatically to /tmp/sgdisk (no `parted` required in Recovery).
 """
 
 import json
@@ -28,14 +33,16 @@ from pathlib import Path
 
 UEFI_REPO = "param0/Nubia-Z60-Ultra-UEFI"
 ARCH_REPO = "param0/Nubia-Z60-Ultra-ArchLinuxARM"
-ESP_SIZE_MB = 512
-MIN_ANDROID_GB = 16
-MIN_ARCH_GB = 16
+SGDISK_RAW_URL = f"https://raw.githubusercontent.com/{UEFI_REPO}/main/tools/bin/sgdisk-aarch64"
+ESP_SIZE_MIB = 512
+MIN_ANDROID_GIB = 16
+MIN_ARCH_GIB = 16
+DEFAULT_USERDATA_GUID = "1B81E7E6-F50D-419B-A739-2AEEF8DA3335"
 
 
 def download_file(url: str, dest: Path) -> Path:
     print(f"Downloading {dest.name} ...")
-    req = urllib.request.Request(url, headers={"User-Agent": "cerro-installer/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "cerro-installer/2.1"})
     with urllib.request.urlopen(req) as resp, open(dest, "wb") as out:
         total = int(resp.headers.get("Content-Length") or 0)
         done = 0
@@ -49,7 +56,11 @@ def download_file(url: str, dest: Path) -> Path:
             if total > 0:
                 pct = int(done * 100 / total)
                 if pct != last_pct:
-                    print(f"\r  {dest.name}: {done / (1024*1024):.1f} / {total / (1024*1024):.1f} MiB ({pct}%)", end="", flush=True)
+                    print(
+                        f"\r  {dest.name}: {done / (1024*1024):.1f} / {total / (1024*1024):.1f} MiB ({pct}%)",
+                        end="",
+                        flush=True,
+                    )
                     last_pct = pct
             else:
                 print(f"\r  {dest.name}: {done / (1024*1024):.1f} MiB", end="", flush=True)
@@ -59,7 +70,7 @@ def download_file(url: str, dest: Path) -> Path:
 
 def fetch_latest_assets(repo: str, name_regex: str, dest_dir: Path) -> list[Path]:
     api_url = f"https://api.github.com/repos/{repo}/releases/latest"
-    req = urllib.request.Request(api_url, headers={"User-Agent": "cerro-installer/2.0"})
+    req = urllib.request.Request(api_url, headers={"User-Agent": "cerro-installer/2.1"})
     with urllib.request.urlopen(req, timeout=20) as resp:
         rel = json.loads(resp.read().decode("utf-8"))
     tag = rel.get("tag_name", "latest")
@@ -128,48 +139,136 @@ def detect_active_slot_adb() -> str:
     return "_a"
 
 
-def get_userdata_info():
-    """Returns (disk_dev, part_num, start_mb, end_mb, total_disk_mb, existing_esp_num, existing_arch_num)."""
-    disk = "/dev/block/sda"
-    out = adb_shell(f"parted -m {disk} unit MB print", check=True)
-    total_mb = 0.0
-    ud_num = None
-    ud_start = 0.0
-    ud_end = 0.0
-    esp_num = None
-    arch_num = None
+def ensure_sgdisk(tools_dir: Path) -> str:
+    """Ensures a working 64-bit aarch64 sgdisk exists on the phone and returns its path."""
+    existing = adb_shell("command -v sgdisk 2>/dev/null || true", check=False).strip()
+    if existing:
+        ver = adb_shell(f"{existing} --version 2>/dev/null || true", check=False)
+        if "GPT fdisk" in ver or "sgdisk" in ver.lower():
+            return existing
 
+    local_bin = tools_dir / "bin" / "sgdisk-aarch64"
+    if not local_bin.is_file():
+        local_bin.parent.mkdir(parents=True, exist_ok=True)
+        print("Bundled sgdisk-aarch64 not found locally; downloading from GitHub...")
+        download_file(SGDISK_RAW_URL, local_bin)
+
+    remote_bin = "/tmp/sgdisk"
+    print("Pushing static aarch64 sgdisk to phone (/tmp/sgdisk)...")
+    run(["adb", "push", str(local_bin), remote_bin], check=True)
+    adb_shell(f"chmod 0755 {remote_bin}", check=True)
+    ver = adb_shell(f"{remote_bin} --version 2>&1 || true", check=False)
+    if "GPT fdisk" not in ver and "sgdisk" not in ver.lower():
+        die(f"Failed to run {remote_bin} in Recovery. Output:\n{ver}")
+    return remote_bin
+
+
+def parse_sgdisk_print(out: str) -> dict:
+    """Parses `sgdisk -p /dev/block/sda` into exact sector geometry (works for 256GB/512GB/1TB/any)."""
+    sector_size = 4096
+    total_sectors = 0
+    last_usable = 0
+    parts = {}
+
+    m_sec = re.search(r"Logical sector size:\s*(\d+)\s*bytes", out, re.I)
+    if m_sec:
+        sector_size = int(m_sec.group(1))
+
+    m_tot = re.search(r"Disk\s+\S+:\s*(\d+)\s*sectors", out, re.I)
+    if m_tot:
+        total_sectors = int(m_tot.group(1))
+
+    m_last = re.search(r"last usable sector is\s*(\d+)", out, re.I)
+    if m_last:
+        last_usable = int(m_last.group(1))
+
+    part_re = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+\S+\s+\S+\s+([0-9A-Fa-f]{4})\s*(.*)$")
     for line in out.splitlines():
-        line = line.strip()
-        if line.startswith(disk):
-            m = re.search(r":([0-9.]+)MB:", line)
-            if m:
-                total_mb = float(m.group(1))
-        elif re.match(r"^\d+:", line):
-            cols = line.split(":")
-            if len(cols) >= 6:
-                pnum = int(cols[0])
-                pstart = float(cols[1].rstrip("MB"))
-                pend = float(cols[2].rstrip("MB"))
-                pname = cols[5].strip().lower()
-                if pname == "userdata":
-                    ud_num, ud_start, ud_end = pnum, pstart, pend
-                elif pname in ("esp", "efi"):
-                    esp_num = pnum
-                elif pname in ("arch", "linux", "archlinux"):
-                    arch_num = pnum
+        m = part_re.match(line)
+        if not m:
+            continue
+        pnum = int(m.group(1))
+        pstart = int(m.group(2))
+        pend = int(m.group(3))
+        pcode = m.group(4).upper()
+        pname = m.group(5).strip().lower()
+        parts[pnum] = {
+            "num": pnum,
+            "start": pstart,
+            "end": pend,
+            "code": pcode,
+            "name": pname,
+        }
 
-    if ud_num is None and arch_num is None:
-        die("Could not locate 'userdata' partition on /dev/block/sda. Raw parted output:\n" + out)
+    return {
+        "sector_size": sector_size,
+        "total_sectors": total_sectors,
+        "last_usable": last_usable,
+        "parts": parts,
+    }
 
-    return disk, ud_num, ud_start, ud_end, total_mb, esp_num, arch_num
+
+def get_userdata_info(sgdisk: str) -> dict:
+    """Reads exact UFS LU0 geometry via sgdisk."""
+    disk = "/dev/block/sda"
+    out = adb_shell(f"{sgdisk} -p {disk}", check=True)
+    info = parse_sgdisk_print(out)
+    parts = info["parts"]
+
+    ud = esp = arch = None
+    for p in parts.values():
+        if p["name"] == "userdata":
+            ud = p
+        elif p["name"] in ("esp", "efi"):
+            esp = p
+        elif p["name"] in ("archroot", "arch", "linux", "archlinux"):
+            arch = p
+
+    if ud is None and arch is None and esp is None:
+        die("Could not locate 'userdata' (or existing esp/archroot) on /dev/block/sda.\nRaw sgdisk output:\n" + out)
+
+    ud_guid = DEFAULT_USERDATA_GUID
+    if ud is not None:
+        detail = adb_shell(f"{sgdisk} -i {ud['num']} {disk}", check=False)
+        m_guid = re.search(r"Partition GUID code:\s*([0-9A-Fa-f-]+)", detail)
+        if m_guid:
+            ud_guid = m_guid.group(1).upper()
+
+    region_parts = [x for x in (ud, esp, arch) if x is not None]
+    region_start = min(x["start"] for x in region_parts)
+    region_end = max([x["end"] for x in region_parts] + ([info["last_usable"]] if info["last_usable"] else []))
+    first_part_num = min(x["num"] for x in region_parts)
+
+    # Sanity check: make sure no unrelated partition sits inside [region_start, region_end]
+    reclaim_nums = {x["num"] for x in region_parts}
+    for p in parts.values():
+        if p["num"] not in reclaim_nums and p["end"] >= region_start and p["start"] <= region_end:
+            die(
+                f"Unexpected partition #{p['num']} ({p['name']}) overlaps reclaimable userdata region! "
+                "Aborting to protect your partition table."
+            )
+
+    return {
+        "disk": disk,
+        "sector_size": info["sector_size"],
+        "total_sectors": info["total_sectors"],
+        "last_usable": info["last_usable"],
+        "ud": ud,
+        "esp": esp,
+        "arch": arch,
+        "ud_guid": ud_guid,
+        "region_start": region_start,
+        "region_end": region_end,
+        "first_part_num": first_part_num,
+        "reclaim_nums": sorted(reclaim_nums, reverse=True),
+    }
 
 
 def backup_userdata(backup_file: Path) -> None:
-    print("\n=== Step 1: Backing up /data (apps, settings, keys, internal storage) ===")
+    print("\n=== Step 1: Backing up /data (apps, settings, internal storage) ===")
     mounted = adb_shell("mount | grep ' /data '", check=False)
     if not mounted:
-        adb_shell("mount /data", check=False)
+        adb_shell("mount /data 2>/dev/null || true", check=False)
     check_app = adb_shell("ls /data/app 2>/dev/null | head -n 1", check=False)
     if not check_app:
         print("[WARN] /data/app looks empty — make sure /data is decrypted in Recovery!")
@@ -178,11 +277,17 @@ def backup_userdata(backup_file: Path) -> None:
 
     print(f"Streaming tar archive to: {backup_file}")
     print("This may take several minutes depending on how much data you have...")
+    # Preserve apps, app data, settings, permissions, xattrs, SELinux contexts, and internal storage.
+    # Exclude caches + FBE key metadata (/data/unencrypted) and lockscreen DB so restored /data
+    # boots cleanly under newly initialized FBE encryption without locking you out.
     tar_cmd = (
         "tar --xattrs --selinux -cpf - -C /data "
         "--exclude='./dalvik-cache' "
         "--exclude='./cache' "
         "--exclude='./tombstones' "
+        "--exclude='./unencrypted' "
+        "--exclude='./system/locksettings.db*' "
+        "--exclude='./system/gatekeeper.*' "
         "--exclude='./media/0/Android/data/*/cache' "
         "."
     )
@@ -191,8 +296,8 @@ def backup_userdata(backup_file: Path) -> None:
         ret = proc.wait()
     if ret != 0 or not backup_file.is_file() or backup_file.stat().st_size < 1024 * 1024:
         die(f"Backup failed (exit={ret}). Your phone was NOT modified.")
-    size_gb = backup_file.stat().st_size / (1024 ** 3)
-    print(f"Backup complete: {backup_file} ({size_gb:.2f} GiB)")
+    size_gib = backup_file.stat().st_size / (1024 ** 3)
+    print(f"Backup complete: {backup_file} ({size_gib:.2f} GiB)")
 
 
 def restore_userdata(backup_file: Path) -> None:
@@ -216,7 +321,7 @@ def restore_userdata(backup_file: Path) -> None:
     print("Fixing SELinux contexts & clearing dalvik-cache...")
     adb_shell("rm -rf /data/dalvik-cache/* && restorecon -RF /data 2>/dev/null || true", check=False)
     adb_shell("sync", check=False)
-    print("Restore complete! You can now reboot into Android with all your apps and data intact.")
+    print("Restore complete! You can now reboot into Android with your apps and data intact.")
 
 
 def dump_android_images_to_esp(esp_dev: str, slot: str) -> Path:
@@ -224,9 +329,16 @@ def dump_android_images_to_esp(esp_dev: str, slot: str) -> Path:
     print(f"\nCopying Android boot{slot} and recovery{slot} to ESP...")
     adb_shell("mkdir -p /tmp/cerro_esp", check=False)
     adb_shell(f"mount -t vfat {esp_dev} /tmp/cerro_esp", check=True)
-    adb_shell("mkdir -p /tmp/cerro_esp/EFI/android /tmp/cerro_esp/EFI/recovery /tmp/cerro_esp/EFI/linux /tmp/cerro_esp/EFI/bootmenu", check=True)
+    adb_shell(
+        "mkdir -p /tmp/cerro_esp/EFI/android /tmp/cerro_esp/EFI/recovery "
+        "/tmp/cerro_esp/EFI/linux /tmp/cerro_esp/EFI/bootmenu",
+        check=True,
+    )
     adb_shell(f"dd if=/dev/block/by-name/boot{slot} of=/tmp/cerro_esp/EFI/android/boot.img bs=1M", check=True)
-    adb_shell(f"dd if=/dev/block/by-name/recovery{slot} of=/tmp/cerro_esp/EFI/recovery/recovery.img bs=1M 2>/dev/null || true", check=False)
+    adb_shell(
+        f"dd if=/dev/block/by-name/recovery{slot} of=/tmp/cerro_esp/EFI/recovery/recovery.img bs=1M 2>/dev/null || true",
+        check=False,
+    )
 
     local_boot = Path.cwd() / "android-boot-backup.img"
     run(["adb", "pull", "/tmp/cerro_esp/EFI/android/boot.img", str(local_boot)], check=True)
@@ -234,11 +346,12 @@ def dump_android_images_to_esp(esp_dev: str, slot: str) -> Path:
     return local_boot
 
 
-def install_arch_rootfs(arch_dev: str, esp_dev: str, rootfs_path: Path) -> None:
+def install_arch_rootfs(arch_dev: str, esp_dev: str | None, rootfs_path: Path) -> None:
     print(f"\n=== Installing Arch Linux ARM rootfs ({rootfs_path.name}) ===")
     adb_shell("mkdir -p /tmp/cerro_arch /tmp/cerro_esp", check=False)
     adb_shell(f"mount {arch_dev} /tmp/cerro_arch", check=True)
-    adb_shell(f"mount -t vfat {esp_dev} /tmp/cerro_esp", check=True)
+    if esp_dev:
+        adb_shell(f"mount -t vfat {esp_dev} /tmp/cerro_esp", check=True)
 
     name = rootfs_path.name.lower()
     if name.endswith(".img"):
@@ -251,8 +364,6 @@ def install_arch_rootfs(arch_dev: str, esp_dev: str, rootfs_path: Path) -> None:
         adb_shell(f"e2fsck -fy {arch_dev} || true; resize2fs {arch_dev} || true", check=False)
         adb_shell(f"mount {arch_dev} /tmp/cerro_arch", check=True)
     else:
-        tar_flag = "-I zstd" if (".zst" in name) else ("-z" if (".gz" in name) else "")
-        # Support split release archives (e.g. cerro-arch-rootfs.tar.zst.part00, part01, ...)
         parts = [rootfs_path]
         if re.search(r"\.part\d+$", name):
             prefix = re.sub(r"\.part\d+$", "", str(rootfs_path))
@@ -260,21 +371,51 @@ def install_arch_rootfs(arch_dev: str, esp_dev: str, rootfs_path: Path) -> None:
             print(f"Streaming {len(parts)} split rootfs parts to /tmp/cerro_arch ...")
         else:
             print("Streaming rootfs tarball to /tmp/cerro_arch ...")
-        proc = subprocess.Popen(["adb", "shell", f"tar {tar_flag} -xpf - -C /tmp/cerro_arch"], stdin=subprocess.PIPE)
-        assert proc.stdin is not None
-        for p in parts:
-            with open(p, "rb") as f:
-                shutil.copyfileobj(f, proc.stdin, length=4 * 1024 * 1024)
-        proc.stdin.close()
-        if proc.wait() != 0:
-            die("Failed to extract rootfs tarball.")
 
-    # Copy EFI bootloader from /boot/efi if present inside rootfs
-    adb_shell(
-        "if [ -d /tmp/cerro_arch/boot/efi/EFI ]; then cp -rf /tmp/cerro_arch/boot/efi/EFI/* /tmp/cerro_esp/EFI/; fi",
-        check=False,
-    )
-    adb_shell("sync && umount /tmp/cerro_arch && umount /tmp/cerro_esp", check=False)
+        is_zst = ".zst" in name
+        has_phone_zstd = bool(adb_shell("command -v zstd 2>/dev/null || true", check=False).strip())
+        pc_zstd = shutil.which("zstd")
+
+        if is_zst and not has_phone_zstd:
+            if not pc_zstd:
+                die(
+                    "Recovery does not have 'zstd' and 'zstd' was not found on PC.\n"
+                    "Please install 'zstd' on your PC (e.g. dnf/apt/pacman/brew install zstd) and retry."
+                )
+            print("Decompressing zstd on PC and streaming raw tar to phone...")
+            decomp = subprocess.Popen([pc_zstd, "-dc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            tar_proc = subprocess.Popen(["adb", "shell", "tar -xpf - -C /tmp/cerro_arch"], stdin=decomp.stdout)
+            assert decomp.stdin is not None and decomp.stdout is not None
+            decomp.stdout.close()
+            for p in parts:
+                with open(p, "rb") as f:
+                    shutil.copyfileobj(f, decomp.stdin, length=4 * 1024 * 1024)
+            decomp.stdin.close()
+            r1 = decomp.wait()
+            r2 = tar_proc.wait()
+            if r1 != 0 or r2 != 0:
+                die(f"Failed to extract rootfs tarball (zstd={r1}, tar={r2}).")
+        else:
+            tar_flag = "-I zstd" if is_zst else ("-z" if (".gz" in name) else "")
+            proc = subprocess.Popen(["adb", "shell", f"tar {tar_flag} -xpf - -C /tmp/cerro_arch"], stdin=subprocess.PIPE)
+            assert proc.stdin is not None
+            for p in parts:
+                with open(p, "rb") as f:
+                    shutil.copyfileobj(f, proc.stdin, length=4 * 1024 * 1024)
+            proc.stdin.close()
+            if proc.wait() != 0:
+                die("Failed to extract rootfs tarball.")
+
+    # Copy EFI bootloader from /boot/efi if present inside rootfs and ESP is mounted
+    if esp_dev:
+        adb_shell(
+            "if [ -d /tmp/cerro_arch/boot/efi/EFI ]; then cp -rf /tmp/cerro_arch/boot/efi/EFI/* /tmp/cerro_esp/EFI/; fi",
+            check=False,
+        )
+        adb_shell("sync && umount /tmp/cerro_arch && umount /tmp/cerro_esp", check=False)
+    else:
+        adb_shell("sync && umount /tmp/cerro_arch", check=False)
+        print("[NOTE] No ESP partition was created/mounted; /boot/efi files remain inside rootfs.")
     print("Arch Linux ARM rootfs installed!")
 
 
@@ -321,15 +462,50 @@ def sync_and_flash_uefi(tools_dir: Path, android_boot_img: Path | None) -> None:
     print(f"\nUEFI flashed to boot_{slot} and phone rebooted!")
 
 
+def choose_arch_size_gib(avail_gib: int) -> int:
+    """Interactive size picker that adapts to 256 GB, 512 GB, 1 TB, or any custom UFS capacity."""
+    max_arch = avail_gib - MIN_ANDROID_GIB - 1
+    if max_arch < MIN_ARCH_GIB:
+        die(f"Not enough free space on userdata ({avail_gib} GiB) for dual-boot.")
+
+    # Build sensible presets for 256 GB / 512 GB / 1 TB devices
+    candidates = [32, 64, 128, 256, 512]
+    presets = [g for g in candidates if MIN_ARCH_GIB <= g <= max_arch]
+    half_split = max(MIN_ARCH_GIB, min(max_arch, avail_gib // 2))
+    if half_split not in presets:
+        presets.append(half_split)
+    presets = sorted(set(presets))
+
+    default_gib = 64 if 64 <= max_arch else half_split
+    print(f"\nChoose space for Arch Linux ARM (available userdata: ~{avail_gib} GiB, range {MIN_ARCH_GIB}..{max_arch} GiB):")
+    for idx, g in enumerate(presets, 1):
+        tag = " (50/50 split)" if g == half_split else ""
+        print(f"  {idx}) {g} GiB  (leaves ~{avail_gib - g} GiB for Android){tag}")
+    print(f"  Or type ANY custom size in GiB (e.g. 80, 150, 300, ...)")
+
+    raw = input(f"Select preset [1-{len(presets)}] or enter custom GiB [{default_gib}]: ").strip()
+    if not raw:
+        return default_gib
+    if not raw.isdigit():
+        die(f"Invalid input: '{raw}'. Enter a number.")
+    val = int(raw)
+    if 1 <= val <= len(presets):
+        return presets[val - 1]
+    if MIN_ARCH_GIB <= val <= max_arch:
+        return val
+    die(f"Invalid size: {val} GiB (must be between {MIN_ARCH_GIB} and {max_arch} GiB).")
+
+
 def main() -> None:
     tools_dir = Path(__file__).resolve().parent
     require_tools()
 
     print("================================================================")
     print("  Nubia Z60 Ultra (cerro / NX721J) — Multiboot Auto-Installer")
+    print("  Supports 256 GB / 512 GB / 1 TB / any UFS size (sgdisk 64-bit)")
     print("================================================================")
     print("  1) Dual-Boot WITH full userdata backup & restore (apps + data)")
-    print("  2) Dual-Boot WITHOUT backup (clean wipe, choose GB for Arch)")
+    print("  2) Dual-Boot WITHOUT backup (clean wipe, choose GiB for Arch)")
     print("  3) Full-Disk Arch Linux ARM (reclaim entire userdata)")
     print("  4) Sync patch-level & flash UEFI only (no repartitioning)")
     print("================================================================")
@@ -344,36 +520,78 @@ def main() -> None:
 
     wait_for_adb_recovery()
     slot = detect_active_slot_adb()
-    disk, ud_num, ud_start, ud_end, total_mb, esp_num, arch_num = get_userdata_info()
+    sgdisk = ensure_sgdisk(tools_dir)
+    geo = get_userdata_info(sgdisk)
 
-    avail_gb = int((ud_end - ud_start) / 1000.0)
-    print(f"\nDetected UFS LU0: {disk} ({total_mb/1000.0:.1f} GB total)")
-    print(f"  userdata (#{ud_num}): {ud_start:.0f} MB .. {ud_end:.0f} MB (~{avail_gb} GB)")
-    if esp_num or arch_num:
-        print(f"  Existing extra partitions: esp=#{esp_num}, arch=#{arch_num}")
+    disk = geo["disk"]
+    sec_sz = geo["sector_size"]
+    region_start = geo["region_start"]
+    region_end = geo["region_end"]
+    total_gib = (geo["total_sectors"] * sec_sz) / (1024 ** 3)
+    avail_gib = int(((region_end - region_start + 1) * sec_sz) / (1024 ** 3))
 
+    # 1 MiB alignment in sectors (256 sectors on 4096-byte UFS)
+    align_sec = max(1, (1024 * 1024) // sec_sz)
+    esp_sec = (ESP_SIZE_MIB * 1024 * 1024) // sec_sz
+
+    print(f"\nDetected UFS LU0: {disk} ({total_gib:.1f} GiB total, sector={sec_sz}B)")
+    print(f"  Reclaimable region: sectors {region_start}..{region_end} (~{avail_gib} GiB)")
+    if geo["esp"] or geo["arch"]:
+        print(
+            f"  Existing partitions: userdata=#{geo['ud']['num'] if geo['ud'] else None}, "
+            f"esp=#{geo['esp']['num'] if geo['esp'] else None}, "
+            f"archroot=#{geo['arch']['num'] if geo['arch'] else None}"
+        )
+
+    full_disk_with_esp = True
     if mode in ("1", "2"):
-        arch_gb_s = input(f"\nHow many GB to allocate for Arch Linux ARM? (min {MIN_ARCH_GB}, max {avail_gb - MIN_ANDROID_GB - 1}) [64]: ").strip()
-        arch_gb = int(arch_gb_s) if arch_gb_s else 64
-        if arch_gb < MIN_ARCH_GB or arch_gb > avail_gb - MIN_ANDROID_GB - 1:
-            die(f"Invalid size: {arch_gb} GB.")
-        new_ud_end = ud_end - (arch_gb * 1000.0) - ESP_SIZE_MB
-        esp_start = new_ud_end
-        esp_end = esp_start + ESP_SIZE_MB
-        arch_start = esp_end
-        arch_end = ud_end
+        arch_gib = choose_arch_size_gib(avail_gib)
+        arch_sec = (arch_gib * 1024 * 1024 * 1024) // sec_sz
+
+        # Place archroot at end of disk, esp right before archroot, userdata before esp (1 MiB aligned)
+        arch_start = ((region_end - arch_sec + 1) // align_sec) * align_sec
+        arch_end = region_end
+        esp_end = arch_start - 1
+        esp_start = esp_end - esp_sec + 1
+        new_ud_end = esp_start - 1
+
+        if new_ud_end <= region_start:
+            die("Calculated userdata partition size is invalid.")
+
+        ud_gib_new = ((new_ud_end - region_start + 1) * sec_sz) / (1024 ** 3)
+        arch_gib_new = ((arch_end - arch_start + 1) * sec_sz) / (1024 ** 3)
         print("\nPlanned partition layout:")
-        print(f"  userdata : {ud_start:.0f} MB .. {new_ud_end:.0f} MB (~{(new_ud_end - ud_start)/1000.0:.1f} GB)")
-        print(f"  esp      : {esp_start:.0f} MB .. {esp_end:.0f} MB ({ESP_SIZE_MB} MB FAT32)")
-        print(f"  arch     : {arch_start:.0f} MB .. {arch_end:.0f} MB (~{arch_gb} GB ext4)")
+        print(f"  userdata : sectors {region_start}..{new_ud_end} (~{ud_gib_new:.1f} GiB, f2fs)")
+        print(f"  esp      : sectors {esp_start}..{esp_end} ({ESP_SIZE_MIB} MiB, FAT32)")
+        print(f"  archroot : sectors {arch_start}..{arch_end} (~{arch_gib_new:.1f} GiB, ext4)")
     else:
-        esp_start = ud_start
-        esp_end = esp_start + ESP_SIZE_MB
-        arch_start = esp_end
-        arch_end = ud_end
-        print("\nPlanned FULL-DISK Arch ARM layout (Android userdata will be removed!):")
-        print(f"  esp      : {esp_start:.0f} MB .. {esp_end:.0f} MB ({ESP_SIZE_MB} MB FAT32)")
-        print(f"  arch     : {arch_start:.0f} MB .. {arch_end:.0f} MB (~{(arch_end - arch_start)/1000.0:.1f} GB ext4)")
+        print("\nFull-Disk Arch Linux ARM — ESP partition option:")
+        print(f"  1) Create {ESP_SIZE_MIB} MiB ESP + archroot (recommended — stores UEFI bootloader, kernel & settings)")
+        print("  2) WITHOUT creating ESP — format entire userdata as archroot (keeps existing ESP if present, no GPT split)")
+        esp_choice = input("Select [1-2] [1]: ").strip() or "1"
+        if esp_choice not in ("1", "2"):
+            die("Invalid selection.")
+        full_disk_with_esp = (esp_choice == "1")
+
+        if full_disk_with_esp:
+            esp_start = ((region_start + align_sec - 1) // align_sec) * align_sec
+            esp_end = esp_start + esp_sec - 1
+            arch_start = esp_end + 1
+            arch_end = region_end
+            arch_gib_new = ((arch_end - arch_start + 1) * sec_sz) / (1024 ** 3)
+            print("\nPlanned FULL-DISK Arch ARM layout (Android userdata will be removed!):")
+            print(f"  esp      : sectors {esp_start}..{esp_end} ({ESP_SIZE_MIB} MiB, FAT32)")
+            print(f"  archroot : sectors {arch_start}..{arch_end} (~{arch_gib_new:.1f} GiB, ext4)")
+        else:
+            arch_start = region_start
+            arch_end = region_end
+            arch_gib_new = ((arch_end - arch_start + 1) * sec_sz) / (1024 ** 3)
+            print("\nPlanned FULL-DISK Arch ARM layout WITHOUT new ESP:")
+            if geo["esp"]:
+                print(f"  esp      : keeping existing partition #{geo['esp']['num']} untouched")
+            else:
+                print("  [WARN] No ESP partition exists on disk — EDK2 UEFI requires a FAT32 ESP for \\EFI\\linux\\.")
+            print(f"  archroot : entire userdata (~{arch_gib_new:.1f} GiB, ext4)")
 
     print("\nArch Linux ARM rootfs image:")
     print("  1) Download latest release automatically from GitHub (recommended)")
@@ -398,39 +616,89 @@ def main() -> None:
     if mode == "1":
         backup_userdata(backup_file)
 
+    # Save binary GPT backup before touching the partition table
+    print("\n=== Saving GPT backup (cerro-gpt-backup.bin) ===")
+    adb_shell(f"{sgdisk} --backup=/tmp/cerro-gpt-backup.bin {disk}", check=True)
+    run(["adb", "pull", "/tmp/cerro-gpt-backup.bin", str(Path.cwd() / "cerro-gpt-backup.bin")], check=False)
+
     # Unmount everything before repartitioning
-    print("\n=== Repartitioning UFS LU0 ===")
+    print("\n=== Repartitioning UFS LU0 with sgdisk ===")
     adb_shell("umount /data /sdcard /mnt/esp /tmp/cerro_esp /tmp/cerro_arch 2>/dev/null || true", check=False)
 
-    # Remove old extra partitions if re-running
-    for p in sorted([x for x in (arch_num, esp_num, ud_num) if x is not None], reverse=True):
-        adb_shell(f"parted -s {disk} rm {p}", check=True)
-
-    next_num = ud_num
+    next_num = geo["first_part_num"]
     if mode in ("1", "2"):
-        adb_shell(f"parted -s {disk} mkpart userdata ext4 {ud_start:.0f}MB {new_ud_end:.0f}MB", check=True)
-        ud_dev = f"{disk}{next_num}"
-        next_num += 1
-        adb_shell(f"parted -s {disk} mkpart esp fat32 {esp_start:.0f}MB {esp_end:.0f}MB", check=True)
-        adb_shell(f"parted -s {disk} set {next_num} esp on", check=True)
-        esp_dev = f"{disk}{next_num}"
-        next_num += 1
-        adb_shell(f"parted -s {disk} mkpart arch ext4 {arch_start:.0f}MB {arch_end:.0f}MB", check=True)
-        arch_dev = f"{disk}{next_num}"
-
-        print("\n=== Formatting partitions ===")
-        adb_shell(f"mke2fs -t ext4 -F {ud_dev} || make_f2fs -f {ud_dev}", check=True)
+        for pnum in geo["reclaim_nums"]:
+            adb_shell(f"{sgdisk} -d {pnum} {disk}", check=True)
+        ud_pnum = next_num
+        esp_pnum = next_num + 1
+        arch_pnum = next_num + 2
+        adb_shell(
+            f"{sgdisk} "
+            f"-n {ud_pnum}:{region_start}:{new_ud_end} -c {ud_pnum}:userdata -t {ud_pnum}:{geo['ud_guid']} "
+            f"-n {esp_pnum}:{esp_start}:{esp_end} -c {esp_pnum}:esp -t {esp_pnum}:EF00 "
+            f"-n {arch_pnum}:{arch_start}:{arch_end} -c {arch_pnum}:archroot -t {arch_pnum}:8305 "
+            f"{disk}",
+            check=True,
+        )
+        ud_dev = f"{disk}{ud_pnum}"
+        esp_dev = f"{disk}{esp_pnum}"
+        arch_dev = f"{disk}{arch_pnum}"
+    elif full_disk_with_esp:
+        for pnum in geo["reclaim_nums"]:
+            adb_shell(f"{sgdisk} -d {pnum} {disk}", check=True)
+        esp_pnum = next_num
+        arch_pnum = next_num + 1
+        adb_shell(
+            f"{sgdisk} "
+            f"-n {esp_pnum}:{esp_start}:{esp_end} -c {esp_pnum}:esp -t {esp_pnum}:EF00 "
+            f"-n {arch_pnum}:{arch_start}:{arch_end} -c {arch_pnum}:archroot -t {arch_pnum}:8305 "
+            f"{disk}",
+            check=True,
+        )
+        ud_dev = None
+        esp_dev = f"{disk}{esp_pnum}"
+        arch_dev = f"{disk}{arch_pnum}"
     else:
-        adb_shell(f"parted -s {disk} mkpart esp fat32 {esp_start:.0f}MB {esp_end:.0f}MB", check=True)
-        adb_shell(f"parted -s {disk} set {next_num} esp on", check=True)
-        esp_dev = f"{disk}{next_num}"
-        next_num += 1
-        adb_shell(f"parted -s {disk} mkpart arch ext4 {arch_start:.0f}MB {arch_end:.0f}MB", check=True)
-        arch_dev = f"{disk}{next_num}"
-        print("\n=== Formatting partitions ===")
+        # Full-Disk WITHOUT creating a new ESP: keep existing ESP if present, rename userdata/arch to archroot
+        ud_dev = None
+        if geo["esp"]:
+            esp_dev = f"{disk}{geo['esp']['num']}"
+            target_part = geo["arch"] or geo["ud"]
+            if target_part is None:
+                die("No userdata or archroot partition available to format.")
+            adb_shell(f"{sgdisk} -c {target_part['num']}:archroot -t {target_part['num']}:8305 {disk}", check=True)
+            arch_dev = f"{disk}{target_part['num']}"
+        else:
+            esp_dev = None
+            target_part = geo["ud"] or geo["arch"]
+            if target_part is None:
+                die("No userdata or archroot partition available to format.")
+            adb_shell(f"{sgdisk} -c {target_part['num']}:archroot -t {target_part['num']}:8305 {disk}", check=True)
+            arch_dev = f"{disk}{target_part['num']}"
 
-    adb_shell(f"mkfs.vfat -F 32 -n ESP {esp_dev}", check=True)
-    adb_shell(f"mke2fs -t ext4 -L arch -F {arch_dev}", check=True)
+    # Refresh kernel partition table
+    adb_shell(f"partprobe {disk} 2>/dev/null || blockdev --rereadpt {disk} 2>/dev/null || true", check=False)
+    time.sleep(2)
+
+    print("\n=== Formatting partitions ===")
+    if ud_dev is not None:
+        # Android SM8650 fstab expects f2fs (inlinecrypt + metadata_encryption), NOT ext4!
+        adb_shell(
+            f"make_f2fs -f -g android {ud_dev} || make_f2fs -f {ud_dev} || mke2fs -t ext4 -F {ud_dev}",
+            check=True,
+        )
+        # Clear stale metadata_encryption keys so Android cleanly initializes FBE for the resized userdata
+        adb_shell(
+            "mkdir -p /metadata && "
+            "(mount /metadata 2>/dev/null || mount /dev/block/by-name/metadata /metadata 2>/dev/null || true) && "
+            "rm -rf /metadata/vold/metadata_encryption/* 2>/dev/null || true; "
+            "sync; umount /metadata 2>/dev/null || true",
+            check=False,
+        )
+
+    if esp_dev is not None and (mode in ("1", "2") or full_disk_with_esp):
+        adb_shell(f"mkfs.vfat -F 32 -n ESP {esp_dev}", check=True)
+    adb_shell(f"mke2fs -t ext4 -O ^orphan_file -L archroot -F {arch_dev} || mke2fs -t ext4 -L archroot -F {arch_dev}", check=True)
 
     android_boot_img = dump_android_images_to_esp(esp_dev, slot) if mode in ("1", "2") else None
 
