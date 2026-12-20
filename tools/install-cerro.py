@@ -100,7 +100,12 @@ def run(cmd, check=True, capture=False, text=True):
 
 
 def adb_shell(cmd: str, check=True) -> str:
-    res = run(["adb", "shell", cmd], check=check, capture=True, text=True)
+    res = run(["adb", "shell", cmd], check=False, capture=True, text=True)
+    if check and res.returncode != 0:
+        out = (res.stdout or "").strip()
+        err = (res.stderr or "").strip()
+        details = "\n".join(x for x in (out, err) if x)
+        die(f"adb shell command failed (exit {res.returncode}):\n  {cmd}\n{details}")
     return (res.stdout or "").strip()
 
 
@@ -621,9 +626,16 @@ def main() -> None:
     adb_shell(f"{sgdisk} --backup=/tmp/cerro-gpt-backup.bin {disk}", check=True)
     run(["adb", "pull", "/tmp/cerro-gpt-backup.bin", str(Path.cwd() / "cerro-gpt-backup.bin")], check=False)
 
-    # Unmount everything before repartitioning
+    # Unmount everything and detach any dm-default-key / dm-crypt holders on userdata before repartitioning
     print("\n=== Repartitioning UFS LU0 with sgdisk ===")
-    adb_shell("umount /data /sdcard /mnt/esp /tmp/cerro_esp /tmp/cerro_arch 2>/dev/null || true", check=False)
+    adb_shell(
+        "umount -lf /sdcard /data/media /data /mnt/esp /tmp/cerro_esp /tmp/cerro_arch 2>/dev/null || true; "
+        "dmctl delete userdata 2>/dev/null || true; "
+        "for h in /sys/block/sda/sda*/holders/dm-*; do "
+        "  [ -e \"$h\" ] && dmsetup remove \"/dev/block/$(basename \"$h\")\" 2>/dev/null || true; "
+        "done",
+        check=False,
+    )
 
     next_num = geo["first_part_num"]
     if mode in ("1", "2"):
@@ -676,29 +688,65 @@ def main() -> None:
             adb_shell(f"{sgdisk} -c {target_part['num']}:archroot -t {target_part['num']}:8305 {disk}", check=True)
             arch_dev = f"{disk}{target_part['num']}"
 
-    # Refresh kernel partition table
+    # Clear stale metadata_encryption keys BEFORE reloading partition table / rebooting recovery,
+    # so Recovery does not re-attach dm-default-key to the resized userdata partition.
+    if ud_dev is not None:
+        meta_out = adb_shell(
+            "mkdir -p /metadata && "
+            "(mountpoint -q /metadata || mount /metadata 2>/dev/null || mount /dev/block/by-name/metadata /metadata 2>/dev/null) && "
+            "rm -rf /metadata/vold/metadata_encryption/* 2>/dev/null && "
+            "sync && umount /metadata 2>/dev/null; echo META_OK",
+            check=False,
+        )
+        if "META_OK" not in meta_out:
+            print("[WARN] Could not clear /metadata/vold/metadata_encryption (check if /metadata is mounted in Recovery).")
+
+    # Refresh kernel partition table and check if userdata is still held by dm-default-key (EBUSY)
     adb_shell(f"partprobe {disk} 2>/dev/null || blockdev --rereadpt {disk} 2>/dev/null || true", check=False)
     time.sleep(2)
+
+    need_recovery_reboot = False
+    check_devs = [d for d in (ud_dev, esp_dev, arch_dev) if d is not None]
+    for d in check_devs:
+        if adb_shell(f"[ -b {d} ] && echo OK || echo MISS", check=False) != "OK":
+            need_recovery_reboot = True
+            break
+    if not need_recovery_reboot and ud_dev is not None:
+        ud_base = Path(ud_dev).name
+        holders = adb_shell(f"ls /sys/block/sda/{ud_base}/holders 2>/dev/null || true", check=False)
+        if holders:
+            print(f"[INFO] {ud_dev} is still held by device-mapper ({holders}).")
+            need_recovery_reboot = True
+
+    if need_recovery_reboot:
+        print("\n=== Rebooting into Recovery so the kernel reloads the new GPT cleanly ===")
+        print("(On Android 14+, dm-default-key holds sda12 until Recovery reloads with the new partition table.)")
+        run(["adb", "reboot", "recovery"], check=False)
+        time.sleep(5)
+        wait_for_adb_recovery()
+        adb_shell(
+            "umount -lf /sdcard /data/media /data /mnt/esp /tmp/cerro_esp /tmp/cerro_arch 2>/dev/null || true; "
+            "dmctl delete userdata 2>/dev/null || true",
+            check=False,
+        )
+        time.sleep(1)
 
     print("\n=== Formatting partitions ===")
     if ud_dev is not None:
         # Android SM8650 fstab expects f2fs (inlinecrypt + metadata_encryption), NOT ext4!
         adb_shell(
+            f"PATH=/sbin:/system/bin:/vendor/bin:$PATH; "
             f"make_f2fs -f -g android {ud_dev} || make_f2fs -f {ud_dev} || mke2fs -t ext4 -F {ud_dev}",
             check=True,
         )
-        # Clear stale metadata_encryption keys so Android cleanly initializes FBE for the resized userdata
-        adb_shell(
-            "mkdir -p /metadata && "
-            "(mount /metadata 2>/dev/null || mount /dev/block/by-name/metadata /metadata 2>/dev/null || true) && "
-            "rm -rf /metadata/vold/metadata_encryption/* 2>/dev/null || true; "
-            "sync; umount /metadata 2>/dev/null || true",
-            check=False,
-        )
 
     if esp_dev is not None and (mode in ("1", "2") or full_disk_with_esp):
-        adb_shell(f"mkfs.vfat -F 32 -n ESP {esp_dev}", check=True)
-    adb_shell(f"mke2fs -t ext4 -O ^orphan_file -L archroot -F {arch_dev} || mke2fs -t ext4 -L archroot -F {arch_dev}", check=True)
+        adb_shell(f"PATH=/sbin:/system/bin:/vendor/bin:$PATH; mkfs.vfat -F 32 -n ESP {esp_dev}", check=True)
+    adb_shell(
+        f"PATH=/sbin:/system/bin:/vendor/bin:$PATH; "
+        f"mke2fs -t ext4 -O ^orphan_file -L archroot -F {arch_dev} || mke2fs -t ext4 -L archroot -F {arch_dev}",
+        check=True,
+    )
 
     android_boot_img = dump_android_images_to_esp(esp_dev, slot) if mode in ("1", "2") else None
 
