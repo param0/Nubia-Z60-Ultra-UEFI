@@ -291,6 +291,9 @@ def backup_userdata(backup_file: Path) -> None:
         "--exclude='./cache' "
         "--exclude='./tombstones' "
         "--exclude='./unencrypted' "
+        "--exclude='./misc/vold/user_keys' "
+        "--exclude='./system_de/0/spblob' "
+        "--exclude='./misc/keystore' "
         "--exclude='./system/locksettings.db*' "
         "--exclude='./system/gatekeeper.*' "
         "--exclude='./media/0/Android/data/*/cache' "
@@ -424,30 +427,47 @@ def install_arch_rootfs(arch_dev: str, esp_dev: str | None, rootfs_path: Path) -
     print("Arch Linux ARM rootfs installed!")
 
 
-def sync_and_flash_uefi(tools_dir: Path, android_boot_img: Path | None) -> None:
+def detect_phone_is_8gb() -> bool:
+    """Checks /proc/meminfo via adb to detect 8 GB RAM Nubia Z60 Ultra models."""
+    out = adb_shell("awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || true", check=False)
+    try:
+        kb = int(out.strip())
+        if 0 < kb < 9000000:
+            print(f"[INFO] Detected 8 GB RAM model (MemTotal={kb // 1024} MiB) -> using boot-cerro-8gb.img")
+            return True
+    except ValueError:
+        pass
+    return False
+
+
+def sync_and_flash_uefi(tools_dir: Path, android_boot_img: Path | None, is_8gb: bool = False, ask_date: bool = True) -> None:
     sync_py = tools_dir / "sync-patchlevel.py"
+    img_name = "boot-cerro-8gb.img" if is_8gb else "boot-cerro.img"
     base_uefi = next(
-        (p for p in (Path.cwd() / "boot-cerro.img", tools_dir.parent / "boot-cerro.img", tools_dir / "boot-cerro.img") if p.is_file()),
+        (p for p in (Path.cwd() / img_name, tools_dir.parent / img_name, tools_dir / img_name) if p.is_file()),
         None,
     )
     if not base_uefi:
-        ans = input("\nboot-cerro.img not found locally. Download latest UEFI from GitHub? [Y/n]: ").strip().lower()
+        ans = input(f"\n{img_name} not found locally. Download latest UEFI ({'8 GB' if is_8gb else '12/16/24 GB'}) from GitHub? [Y/n]: ").strip().lower()
         if ans in ("", "y", "yes", "д", "да"):
-            files = fetch_latest_assets(UEFI_REPO, r"^boot-cerro\.img$", Path.cwd() / "downloads")
+            pattern = r"^boot-cerro-8gb\.img$" if is_8gb else r"^boot-cerro\.img$"
+            files = fetch_latest_assets(UEFI_REPO, pattern, Path.cwd() / "downloads")
             base_uefi = files[0]
         else:
-            entered = input("Path to boot-cerro.img: ").strip().strip('"')
+            entered = input(f"Path to {img_name}: ").strip().strip('"')
             base_uefi = Path(entered)
             if not base_uefi.is_file():
                 die(f"File not found: {base_uefi}")
 
-    out_uefi = Path.cwd() / "boot-uefi-cerro.img"
+    out_uefi = Path.cwd() / ("boot-uefi-cerro-8gb.img" if is_8gb else "boot-uefi-cerro.img")
     cmd = [sys.executable, str(sync_py), "--base", str(base_uefi), "--out", str(out_uefi)]
     if android_boot_img and android_boot_img.is_file():
         cmd += ["--boot", str(android_boot_img)]
-    else:
+    elif ask_date:
         dt = input("Target Android security patch date (YYYY-MM, e.g. 2026-12): ").strip() or "2026-12"
         cmd += ["--date", dt]
+    else:
+        cmd += ["--date", "2026-12"]
 
     run(cmd, check=True)
 
@@ -519,11 +539,13 @@ def main() -> None:
         die("Invalid selection.")
 
     if mode == "4":
+        ram_c = input("Phone RAM variant: [1] 12/16/24 GB (default)  [2] 8 GB: ").strip()
         boot_p = input("Path to Android boot.img (or leave empty to enter YYYY-MM): ").strip().strip('"')
-        sync_and_flash_uefi(tools_dir, Path(boot_p) if boot_p else None)
+        sync_and_flash_uefi(tools_dir, Path(boot_p) if boot_p else None, is_8gb=(ram_c == "2"))
         return
 
     wait_for_adb_recovery()
+    is_8gb = detect_phone_is_8gb()
     slot = detect_active_slot_adb()
     sgdisk = ensure_sgdisk(tools_dir)
     geo = get_userdata_info(sgdisk)
@@ -753,7 +775,7 @@ def main() -> None:
     if rootfs_path:
         install_arch_rootfs(arch_dev, esp_dev, rootfs_path)
 
-    sync_and_flash_uefi(tools_dir, android_boot_img)
+    sync_and_flash_uefi(tools_dir, android_boot_img, is_8gb=is_8gb, ask_date=(mode != "3"))
 
     if mode == "1":
         restore_userdata(backup_file)
