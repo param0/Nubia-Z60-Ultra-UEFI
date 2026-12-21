@@ -332,6 +332,19 @@ def restore_userdata(backup_file: Path) -> None:
     print("Restore complete! You can now reboot into Android with your apps and data intact.")
 
 
+def is_uefi_boot_image(img_path: Path) -> bool:
+    """Returns True if img_path looks like our EDK2 UEFI image (kernel_size < 16 MiB) rather than Android GKI boot.img."""
+    try:
+        hdr = img_path.read_bytes()[:64]
+        if len(hdr) < 44 or hdr[:8] != b"ANDROID!":
+            return False
+        import struct
+        ksize = struct.unpack("<I", hdr[8:12])[0]
+        return 0 < ksize < 16 * 1024 * 1024
+    except Exception:
+        return False
+
+
 def dump_android_images_to_esp(esp_dev: str, slot: str) -> Path:
     """Copies current boot_<slot> and recovery_<slot> to ESP and pulls boot.img locally for os_ver sync."""
     print(f"\nCopying Android boot{slot} and recovery{slot} to ESP...")
@@ -350,6 +363,21 @@ def dump_android_images_to_esp(esp_dev: str, slot: str) -> Path:
 
     local_boot = Path.cwd() / "android-boot-backup.img"
     run(["adb", "pull", "/tmp/cerro_esp/EFI/android/boot.img", str(local_boot)], check=True)
+
+    # Guard against re-running the installer when UEFI is already flashed in boot_<slot>:
+    # copying UEFI into \EFI\android\boot.img would cause Android/Recovery menu items to loop back to UEFI!
+    if is_uefi_boot_image(local_boot):
+        print(f"\n[WARN] boot{slot} already contains EDK2 UEFI (not Android boot.img)!")
+        print("       Copying UEFI into \\EFI\\android\\boot.img would cause a boot loop back to UEFI.")
+        adb_shell("rm -f /tmp/cerro_esp/EFI/android/boot.img", check=False)
+        entered = input("Enter path to your original Android ROM boot.img (or Enter to copy it manually later): ").strip().strip('"')
+        if entered and Path(entered).is_file():
+            local_boot = Path(entered)
+            run(["adb", "push", str(local_boot), "/tmp/cerro_esp/EFI/android/boot.img"], check=True)
+            print("Copied original Android boot.img -> \\EFI\\android\\boot.img")
+        else:
+            local_boot = Path("")
+
     adb_shell("sync && umount /tmp/cerro_esp", check=False)
     return local_boot
 
@@ -417,9 +445,17 @@ def install_arch_rootfs(arch_dev: str, esp_dev: str | None, rootfs_path: Path) -
     # Copy EFI bootloader from /boot/efi if present inside rootfs and ESP is mounted
     if esp_dev:
         adb_shell(
+            "mkdir -p /tmp/cerro_esp/EFI/linux && "
             "if [ -d /tmp/cerro_arch/boot/efi/EFI ]; then cp -rf /tmp/cerro_arch/boot/efi/EFI/* /tmp/cerro_esp/EFI/; fi",
+            check=True,
+        )
+        efi_check = adb_shell(
+            "ls -lh /tmp/cerro_esp/EFI/linux/ 2>/dev/null || echo EMPTY",
             check=False,
         )
+        print("ESP \\EFI\\linux\\ contents:\n" + efi_check)
+        if "bootaa64.efi" not in efi_check and "grubaa64.efi" not in efi_check:
+            print("[WARN] Neither bootaa64.efi nor grubaa64.efi found in \\EFI\\linux\\ on ESP!")
         adb_shell("sync && umount /tmp/cerro_arch && umount /tmp/cerro_esp", check=False)
     else:
         adb_shell("sync && umount /tmp/cerro_arch", check=False)
@@ -763,7 +799,11 @@ def main() -> None:
         )
 
     if esp_dev is not None and (mode in ("1", "2") or full_disk_with_esp):
-        adb_shell(f"PATH=/sbin:/system/bin:/vendor/bin:$PATH; mkfs.vfat -F 32 -n ESP {esp_dev}", check=True)
+        adb_shell(
+            f"PATH=/sbin:/system/bin:/vendor/bin:$PATH; "
+            f"mkfs.vfat -F 32 -n ESP {esp_dev} || mkfs.fat -F 32 -n ESP {esp_dev} || newfs_msdos -F 32 -L ESP {esp_dev}",
+            check=True,
+        )
     adb_shell(
         f"PATH=/sbin:/system/bin:/vendor/bin:$PATH; "
         f"mke2fs -t ext4 -O ^orphan_file -L archroot -F {arch_dev} || mke2fs -t ext4 -L archroot -F {arch_dev}",
