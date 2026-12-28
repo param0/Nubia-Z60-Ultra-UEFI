@@ -34,35 +34,45 @@ Boot **Android**, **Arch Linux ARM**, **Windows ARM**, **USB flash drives**, and
 | **Default OS & Boot Order** | Working | Configurable directly in Settings (`\EFI\bootmenu\settings.conf`), `DEFAULT` badge on main screen |
 | **USB Mass Storage (UFS)** | Working | Watchdog disabled (`SetWatchdogTimer(0)`) for multi-GB transfers without reboots; re-entry bug fixed |
 | **Direct Android & Recovery Boot** | Working | Boots GKI v3/v4 `boot.img` & `recovery.img` straight from ESP without flashing partitions |
-| **Cross-Platform Tools** | Working | Interactive installer, `userdata` backup/restore, ESP mount helpers & AVB patch-level sync for **Windows / Linux / macOS** |
+| **Cross-Platform Tools** | Working | Resumable installer that works from Recovery without fastboot, Android data backup/restore, ESP mount helpers & AVB patch-level sync for **Windows / Linux / macOS** |
 | **Hardware Telemetry** | Working | RAM, UFS LU0/LU4, ESP free space, ARM uptime, Watchdog, RPMh rail & Goodix touch status |
 
 ---
 
 ## Quick Start — Auto-Installer (Windows / Linux / macOS)
 
-No manual `parted` commands required. Download the latest release (`boot-cerro.img`) and run the interactive installer from `tools/`:
+**You need:** custom Recovery (**AERA / TWRP / OrangeFox**) flashed to the `recovery` partition, 25 % battery or more, a data cable and a computer with 5 GB of free space.
+
+1. Download [the installer archive](https://github.com/param0/Nubia-Z60-Ultra-UEFI/archive/refs/heads/main.zip) and **unpack all of it**.
+2. Boot the phone into Recovery and connect it via USB-C.
+3. Start the installer:
 
 | OS | Run |
 | :--- | :--- |
-| **Linux** | `./tools/install-cerro.sh` (or `python3 tools/install-cerro.py`) |
-| **Windows** | Double-click `tools\install-cerro.cmd` |
-| **macOS** | Double-click `tools/install-cerro.command` |
+| **Windows** | Double-click `tools\install-cerro.cmd` (Python is downloaded if missing) |
+| **Linux** | `./tools/install-cerro.sh` |
+| **macOS** | `bash tools/install-cerro.sh` in Terminal |
 
-### Supported Installation Modes
+The installer downloads and verifies the Arch image, UEFI and `adb` itself. No `fastboot`, fastboot driver, `zstd` or `openssl` is needed. Release files that are already in Downloads are reused.
 
-1. **Dual-Boot with Full `userdata` Backup & Restore**:
-   - Connects to custom Recovery (AERA / TWRP / OrangeFox) via `adb`.
-   - Backs up `/data` (apps, settings, keys, internal storage with `xattrs` + SELinux contexts) to your PC.
-   - Resizes `userdata` to allocate your chosen size (e.g. `64 GB` / `100 GB`) for **Arch Linux ARM** + `512 MB` **ESP**.
-   - Formats partitions, installs Arch rootfs (optional), copies Android `boot.img`/`recovery.img` to ESP, syncs `os_ver`, and flashes UEFI.
-   - Guides you to complete Android initial setup **without PIN/password**, then automatically restores your entire `/data` backup onto the resized `userdata`.
-2. **Dual-Boot (Clean Wipe, Custom GB Split)**:
-   - Allocates `512 MB` ESP + your chosen GB for Arch Linux ARM without backing up `/data`.
-3. **Full-Disk Arch Linux ARM**:
-   - Reclaims the entire `userdata` (~230+ GB) for `512 MB` ESP + full-disk Arch Linux ARM.
-4. **Flash / Sync UEFI Only**:
-   - Updates `boot_a`/`boot_b` with your ROM's security patch level without touching partitions.
+### Menu
+
+1. **Android + Arch with a data backup** — copies `/data` to the computer and verifies its checksum before anything is erased.
+2. **Android + Arch, clean** — you choose how many GB Arch gets, Android gets the rest.
+3. **Arch only, whole storage.**
+4. **Update UEFI only** — for example after an Android update: the patch level is taken from its `boot.img`.
+5. **Reinstall Arch only** — Android and its data stay.
+6. **Restore Android data from the backup** — after the first Android setup it reinstalls the apps, then restores their data and internal storage.
+
+> Items 1–3 erase Android data. Apps with hardware-protected keys (banks, Signal, authenticators) ask you to sign in again after item 6: those keys cannot be copied.
+
+### If something goes wrong
+
+- Until "Repartitioning" appears no data on the phone is changed: just run the installer again.
+- After that leave the phone in Recovery and run the installer with the same item: it continues from where it stopped.
+- Logs and copies of `boot`, `recovery`, the partition table and your data are in `cerro-install` in your home folder. Keep it until you know everything works.
+- Installed with an older version of the script and the UEFI menu shows no Linux or Android? Run item 4 or 5: UEFI could not read the `esp` file system, the installer rebuilds it and keeps the files.
+- Options for running without questions: `python3 tools/install-cerro.py --help`.
 
 ---
 
@@ -86,6 +96,8 @@ On **Windows**, double-click `tools\sync-patchlevel.cmd`; on **macOS**, double-c
 ---
 
 ## Mounting ESP via USB Mass Storage (Easiest Way)
+
+> Creating the ESP by hand? Use `mkfs.fat -F 32 -s 1`: UFS has 4096-byte sectors, and EDK2 does not read a FAT32 with fewer than 65525 clusters, which is what a plain `mkfs.fat -F 32` makes on 512 MB.
 
 Tap **USB Mass Storage** in BootMenu and connect the phone via USB-C. The watchdog is disabled, so you can copy tens of gigabytes safely.
 
