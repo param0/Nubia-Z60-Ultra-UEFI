@@ -119,7 +119,7 @@ class Sahara:
                 if err.errno == 13:
                     sys.exit(
                         "нет прав на устройство: поставь правило udev\n"
-                        "  sudo cp /home/sasha/cerro-uefi/port/69-cerro-edl.rules"
+                        "  sudo cp /home/sasha/cerro/uefi/port/69-cerro-edl.rules"
                         " /etc/udev/rules.d/\n"
                         "  sudo rm -f /etc/udev/rules.d/99-cerro-edl.rules\n"
                         "  sudo udevadm control --reload\n"

@@ -227,10 +227,10 @@ SMBIOS_TABLE_TYPE4 mProcessorInfoType4_a510 = {
     0,                  // ThreadCount2;
 };
 
-CHAR8 mCpuName[128] = "Qualcomm Snapdragon 8 Gen 2";
+CHAR8 mCpuName[128] = "Qualcomm Snapdragon 8 Gen 3";
 
 CHAR8 *mProcessorInfoType4Strings[] = {
-    "BGA", "Qualcomm", "Snapdragon 8 Gen 2", NULL};
+    "BGA", "Qualcomm", "Snapdragon 8 Gen 3", NULL};
 
 /***********************************************************************
         SMBIOS data definition  TYPE7  Cache Information
@@ -356,6 +356,8 @@ SMBIOS_TABLE_TYPE17 mMemDevInfoType17 = {
 };
 CHAR8 *mMemDevInfoType17Strings[] = {"Builtin", "BANK 0", NULL};
 
+extern UINT64 gInstalledMemory;  // PlatformSmbiosDxe.c
+
 VOID RegisterSOCSmbiosInfo(
 	SMBIOS_LOG_SMBIOS_DATA LogSmbiosData,
 	EFI_SMBIOS_HANDLE Type16
@@ -386,6 +388,9 @@ VOID RegisterSOCSmbiosInfo(
 
   // TYPE17 Memory Device Information
   mMemDevInfoType17.MemoryArrayHandle    = Type16;
+  if (gInstalledMemory != 0) {
+    mMemDevInfoType17.Size = (UINT16)(gInstalledMemory >> 20);
+  }
   LogSmbiosData(
       (EFI_SMBIOS_TABLE_HEADER *)&mMemDevInfoType17, mMemDevInfoType17Strings,
       NULL);

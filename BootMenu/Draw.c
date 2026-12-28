@@ -432,6 +432,58 @@ VOID DrawMaterialIcon (IN CANVAS *C, ICON_KIND Kind, INTN X, INTN Y, INTN S, UIN
       DrawLineThick (C, Cx, Cy - S * 28 / 100, Cx + S * 8 / 100, Cy - S * 18 / 100, T - 1, Fg);
       break;
 
+    case IconBattery:
+      // Батарейка с молнией
+      DrawRounded (C, Cx - S * 16 / 100, Cy - S * 28 / 100, S * 32 / 100, S * 58 / 100, S * 6 / 100, Fg);
+      DrawFill (C, Cx - S * 7 / 100, Cy - S * 35 / 100, S * 14 / 100, S * 9 / 100, Fg);
+      {
+        EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgB = C->Back[(Y + 2) * C->W + (X + 2)];
+        UINT32 BgC = ((UINT32)BgB.Red << 16) | ((UINT32)BgB.Green << 8) | BgB.Blue;
+        DrawLineThick (C, Cx + S * 5 / 100, Cy - S * 16 / 100, Cx - S * 6 / 100, Cy + S * 2 / 100, 1, BgC);
+        DrawLineThick (C, Cx - S * 6 / 100, Cy + S * 2 / 100, Cx + S * 6 / 100, Cy + S * 2 / 100, 1, BgC);
+        DrawLineThick (C, Cx + S * 6 / 100, Cy + S * 2 / 100, Cx - S * 5 / 100, Cy + S * 20 / 100, 1, BgC);
+      }
+      break;
+
+    case IconPower:
+      // Кольцо с чертой
+      DrawCircle (C, Cx, Cy, S * 28 / 100, Fg);
+      {
+        EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgP2 = C->Back[(Y + 2) * C->W + (X + 2)];
+        UINT32 BgC2 = ((UINT32)BgP2.Red << 16) | ((UINT32)BgP2.Green << 8) | BgP2.Blue;
+        DrawCircle (C, Cx, Cy, S * 28 / 100 - T - 2, BgC2);
+        DrawFill (C, Cx - S * 9 / 100, Cy - S * 32 / 100, S * 18 / 100, S * 20 / 100, BgC2);
+      }
+      DrawFill (C, Cx - T / 2 - 1, Cy - S * 32 / 100, T + 2, S * 30 / 100, Fg);
+      break;
+
+    case IconRestart:
+      // Кольцо с разрывом справа вверху и стрелкой
+      DrawCircle (C, Cx, Cy, S * 28 / 100, Fg);
+      {
+        EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgR = C->Back[(Y + 2) * C->W + (X + 2)];
+        UINT32 BgC3 = ((UINT32)BgR.Red << 16) | ((UINT32)BgR.Green << 8) | BgR.Blue;
+        INTN   r, Hh = S * 26 / 100;
+        DrawCircle (C, Cx, Cy, S * 28 / 100 - T - 2, BgC3);
+        DrawFill (C, Cx + S * 4 / 100, Cy - S * 32 / 100, S * 30 / 100, S * 32 / 100, BgC3);
+        for (r = 0; r < Hh; r++) {                          // наконечник вправо
+          INTN W2 = (r < Hh / 2 ? r : Hh - 1 - r) + 1;
+          DrawFill (C, Cx + S * 4 / 100, Cy - S * 36 / 100 + r, W2, 1, Fg);
+        }
+      }
+      break;
+
+    case IconCharge:
+      // Батарейка с молнией
+      {
+        EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgB2 = C->Back[(Y + 2) * C->W + (X + 2)];
+        UINT32 BgC4 = ((UINT32)BgB2.Red << 16) | ((UINT32)BgB2.Green << 8) | BgB2.Blue;
+        DrawFill (C, Cx - S * 9 / 100, Cy - S * 34 / 100, S * 18 / 100, S * 8 / 100, Fg);
+        DrawRounded (C, Cx - S * 21 / 100, Cy - S * 28 / 100, S * 42 / 100, S * 60 / 100, 4, Fg);
+        DrawBolt (C, Cx - S * 14 / 100, Cy - S * 20 / 100, S * 28 / 100, S * 44 / 100, BgC4);
+      }
+      break;
+
     case IconGames:
       // Геймпад: скруглённый корпус + крестовина + две кнопки
       DrawRounded (C, Cx - S * 30 / 100, Cy - S * 16 / 100, S * 60 / 100, S * 32 / 100, S * 14 / 100, Fg);

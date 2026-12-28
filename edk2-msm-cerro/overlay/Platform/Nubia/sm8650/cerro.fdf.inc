@@ -5,17 +5,20 @@
 #   SECTION UI = "ButtonsDxe"
 # }
 
-// ACPI Tables
-# FILE FREEFORM = 7E374E25-8E01-4FEE-87F2-390C23C606CD {   
-#   SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/DBG2.aml
-#   SECTION RAW = Platform/Nubia/sm8650/AcpiTables/cerro/DSDT.AML
-#   SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/MADT.aml
-#   SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/FADT.aml
-#   SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/GTDT.aml
-#   SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/IORT.aml
-#   SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/PPTT.aml
-#   SECTION UI = "AcpiTables"
-# }
+// ACPI-таблицы для Windows on ARM.
+// GUID файла - это PcdAcpiTableStorageFile: AcpiPlatformDxe ищет в томах
+// именно его и ставит каждую RAW-секцию как таблицу ACPI.
+// Пересобираются скриптом Silicon/Qualcomm/sm8650/AcpiTables/build-acpi.sh.
+// Linux таблицы не мешают: он грузится по device tree и ACPI не смотрит.
+FILE FREEFORM = 7E374E25-8E01-4FEE-87F2-390C23C606CD {
+  SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/Facp.aml
+  SECTION RAW = Platform/Nubia/sm8650/AcpiTables/cerro/DSDT.aml
+  SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/Madt.aml
+  SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/Gtdt.aml
+  SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/Pptt.aml
+  SECTION RAW = Silicon/Qualcomm/sm8650/AcpiTables/Mcfg.aml
+  SECTION UI = "AcpiTables"
+}
 
 // Mainline device tree blob
 # FILE FREEFORM = 25462CDA-221F-47DF-AC1D-259CFAA4E326 {

@@ -114,7 +114,7 @@ STATIC EFI_STATUS ReadFileFromEsp (IN EFI_HANDLE ImageHandle, IN CHAR16 *Path,
 
   Status = EFI_NOT_FOUND;
   for (i = 0; i < Count; i++) {
-    if (EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
+    if (IsUsbHandle (Handles[i]) || EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
       continue;
     }
     if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
@@ -147,6 +147,13 @@ STATIC EFI_STATUS ReadFileFromEsp (IN EFI_HANDLE ImageHandle, IN CHAR16 *Path,
   return Status;
 }
 
+EFI_STATUS EspReadFile (IN CHAR16 *Path, IN UINTN MaxSize, OUT VOID **Buf, OUT UINTN *Size)
+{
+  EFI_STATUS Status = ReadFileFromEsp (NULL, Path, Buf, Size);
+  if (!EFI_ERROR (Status) && *Size > MaxSize) { FreePool (*Buf); *Buf = NULL; return EFI_BAD_BUFFER_SIZE; }
+  return Status;
+}
+
 STATIC VOID ParseSettingsBuf (IN CHAR8 *Text, IN OUT MENU_CONFIG *Cfg)
 {
   CHAR8 *Line = Text, *Next, *Key, *Eq, *Val;
@@ -175,6 +182,8 @@ STATIC VOID ParseSettingsBuf (IN CHAR8 *Text, IN OUT MENU_CONFIG *Cfg)
       if (Val[0] != '\0') {
         AsciiStrCpyS (Cfg->Default, MAX_STR, Val);
       }
+    } else if (AsciiStrCmp (Key, "offcharge") == 0) {
+      Cfg->NoAutoCharge = (BOOLEAN)(Val[0] == '0');
     } else if (AsciiStrCmp (Key, "order") == 0) {
       CHAR8 *P = Val;
       Cfg->BootOrderCount = 0;
@@ -206,7 +215,7 @@ BOOLEAN EspFileExists (IN CONST CHAR16 *Path)
   for (i = 0; i < Count; i++) {
     EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs = NULL;
     EFI_FILE_PROTOCOL               *Root = NULL, *File = NULL;
-    if (EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
+    if (IsUsbHandle (Handles[i]) || EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
       continue;
     }
     if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
@@ -243,7 +252,7 @@ EFI_STATUS ConfigSave (IN CONST MENU_CONFIG *Cfg)
   for (i = 0; i < Count; i++) {
     EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs = NULL;
     EFI_FILE_PROTOCOL               *Root = NULL, *EfiDir = NULL;
-    if (EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
+    if (IsUsbHandle (Handles[i]) || EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
       continue;
     }
     if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
@@ -280,13 +289,14 @@ EFI_STATUS ConfigSave (IN CONST MENU_CONFIG *Cfg)
     LangCode = (Cfg->Lang == LangRu) ? "ru" : ((Cfg->Lang == LangZh) ? "zh" : "en");
     OrderBuf[0] = '\0';
     for (oi = 0; oi < Cfg->Count; oi++) {
-      if (oi > 0) { AsciiStrCatS (OrderBuf, sizeof (OrderBuf), ","); }
+      if (Cfg->Entries[oi].Action == ActionUsbBoot) { continue; }
+      if (OrderBuf[0] != '\0') { AsciiStrCatS (OrderBuf, sizeof (OrderBuf), ","); }
       AsciiStrCatS (OrderBuf, sizeof (OrderBuf), Cfg->Entries[oi].Id);
     }
     Len = AsciiSPrint (Buf, sizeof (Buf),
-                       "# BootMenu auto-saved settings\nlang = %a\npalette = %u\ntimeout = %u\ndefault = %a\norder = %a\n",
+                       "# BootMenu auto-saved settings\nlang = %a\npalette = %u\ntimeout = %u\ndefault = %a\noffcharge = %u\norder = %a\n",
                        LangCode, (UINT32)Cfg->PaletteIndex, (UINT32)Cfg->Timeout,
-                       Cfg->Default[0] ? Cfg->Default : "android", OrderBuf);
+                       Cfg->Default[0] ? Cfg->Default : "android", Cfg->NoAutoCharge ? 0 : 1, OrderBuf);
     Status = File->Write (File, &Len, Buf);
     File->Flush (File);
     File->Close (File);
@@ -443,7 +453,7 @@ VOID ConfigScanEspCustomEntries (IN OUT MENU_CONFIG *Cfg)
   for (hi = 0; hi < Count; hi++) {
     EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs = NULL;
     EFI_FILE_PROTOCOL               *Root = NULL, *EfiDir = NULL;
-    if (EFI_ERROR (gBS->HandleProtocol (Handles[hi], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
+    if (IsUsbHandle (Handles[hi]) || EFI_ERROR (gBS->HandleProtocol (Handles[hi], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
       continue;
     }
     if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) { continue; }

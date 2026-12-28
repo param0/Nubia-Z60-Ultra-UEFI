@@ -604,6 +604,7 @@ Redraw:
   if (!GoodixTouchReady ()) {
     GoodixTouchInit ();
   }
+  BatteryProbe ();
   GoodixProbeRails ();
 
   BlkCount = 0; FsCount = 0;
@@ -672,6 +673,12 @@ Redraw:
   DrawText (C, Pad + 32, Y, Buf, T->TextDim, FALSE); Y += 48;
 
   UnicodeSPrint (Buf, sizeof (Buf), L"Pins:     %s", GoodixPinDiag ());
+  DrawText (C, Pad + 32, Y, Buf, T->TextDim, FALSE); Y += 48;
+
+  UnicodeSPrint (Buf, sizeof (Buf), L"Battery:  %s", BatteryDiag ());
+  DrawText (C, Pad + 32, Y, Buf, BatteryKnown () ? T->Accent : T->TextDim, FALSE); Y += 48;
+
+  UnicodeSPrint (Buf, sizeof (Buf), L"Charger:  %s", ChargerDiag ());
   DrawText (C, Pad + 32, Y, Buf, T->TextDim, FALSE); Y += 48;
 
   UnicodeSPrint (Buf, sizeof (Buf), L"Default:  %a   ·   Timeout: %us",

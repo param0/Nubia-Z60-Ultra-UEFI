@@ -22,6 +22,14 @@
   Games.c
   AndroidBoot.c
   Touch.c
+  Battery.c
+  Power.c
+  Charge.c
+  CerroPcie0.c
+  Kep/KernelErrataPatcherLib.c
+  Kep/ErrataPatchesLib.c
+  Kep/Winload.c
+  Kep/MemoryAttribute.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -47,6 +55,7 @@
   CacheMaintenanceLib
 
 [Protocols]
+  gEfiUsbIoProtocolGuid
   gEfiGraphicsOutputProtocolGuid         ## CONSUMES
   gEfiSimpleFileSystemProtocolGuid       ## CONSUMES
   gEfiLoadedImageProtocolGuid            ## CONSUMES
@@ -62,5 +71,7 @@
   gQcomPmicVregProtocolGuid              ## CONSUMES
 
 [Guids]
+  gEfiConsoleInDeviceGuid
   gEfiFileInfoGuid
   gEfiFileSystemInfoGuid
+  gEfiAcpi20TableGuid

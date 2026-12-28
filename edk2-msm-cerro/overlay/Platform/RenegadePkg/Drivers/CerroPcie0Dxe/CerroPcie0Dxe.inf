@@ -1,0 +1,33 @@
+## @file
+#  CerroPcie0Dxe.inf - SM8650 PCIe0 RC + WCN7851 ECAM Bring-up DXE for Nubia Z60 Ultra (cerro).
+##
+[Defines]
+  INF_VERSION                    = 0x00010006
+  BASE_NAME                      = CerroPcie0Dxe
+  FILE_GUID                      = 8F2A91C4-3D7E-4B12-A8E5-9C1F4D2B7A30
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = CerroPcie0DxeEntry
+
+[Sources]
+  CerroPcie0Dxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IoLib
+  PrintLib
+  UefiBootServicesTableLib
+
+[Guids]
+  gEfiEventReadyToBootGuid
+
+[Depex]
+  TRUE

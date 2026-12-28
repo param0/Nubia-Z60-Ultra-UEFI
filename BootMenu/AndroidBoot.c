@@ -164,7 +164,7 @@ STATIC EFI_STATUS ReadEspFilePages (IN CONST CHAR16 *Path,
 
   Status = EFI_NOT_FOUND;
   for (i = 0; i < Count; i++) {
-    if (EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
+    if (IsUsbHandle (Handles[i]) || EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
       continue;
     }
     if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) { continue; }
@@ -437,6 +437,31 @@ STATIC VOID AppendBcIfMissing (IN OUT CHAR8 *Dst, IN UINTN DstMax,
   }
   AsciiSPrint (Line, sizeof (Line), "%a = \"%a\"\n", Key, Val);
   AsciiStrCatS (Dst, DstMax, Line);
+}
+
+// Строка "Key=значение" из device.conf -> androidboot.Key; нет файла или ключа - Default (NULL: ключ не добавлять).
+STATIC VOID AppendDeviceId (IN OUT CHAR8 *Dst, IN UINTN DstMax, IN CONST CHAR8 *VendorBc,
+                            IN CONST UINT8 *Conf, IN UINTN ConfSize, IN CONST CHAR8 *Key, IN CONST CHAR8 *Default OPTIONAL)
+{
+  CHAR8  Name[48], Val[65];
+  UINTN  KeyLen = AsciiStrLen (Key), p = 0, n = 0;
+
+  while (Conf != NULL && p < ConfSize) {
+    if (p + KeyLen < ConfSize && CompareMem (Conf + p, Key, KeyLen) == 0 && Conf[p + KeyLen] == '=') {
+      for (p += KeyLen + 1; p < ConfSize && n < sizeof (Val) - 1; p++) {
+        CHAR8 c = (CHAR8)Conf[p];
+        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' || c == '_' || c == '.')) { break; }
+        Val[n++] = c;
+      }
+      break;
+    }
+    while (p < ConfSize && Conf[p] != '\n') { p++; }
+    p++;
+  }
+  Val[n] = '\0';
+  if (n == 0 && Default == NULL) { return; }
+  AsciiSPrint (Name, sizeof (Name), "androidboot.%a", Key);
+  AppendBcIfMissing (Dst, DstMax, VendorBc, Name, n != 0 ? Val : Default);
 }
 
 // ------------------------------------------------------------------ Основная функция запуска
@@ -789,6 +814,8 @@ EFI_STATUS BootAndroidImage (IN EFI_HANDLE ImageHandle, IN CANVAS *C, IN MENU_CO
     CHAR8  SlotA[4];
     CHAR8 *VendorBcStr = NULL;
     CHAR8  BcExtra[1536];
+    UINT8 *DevConf = NULL;
+    UINTN  DevConfSize = 0, DevConfPages = 0;
     UINTN  BcExtraLen, BcRawLen, BcPadLen, Off = 0, i;
     UINT32 Csum = 0;
 
@@ -802,6 +829,11 @@ EFI_STATUS BootAndroidImage (IN EFI_HANDLE ImageHandle, IN CANVAS *C, IN MENU_CO
         CopyMem (VendorBcStr, VendorBc, VendorBcSize);
         VendorBcStr[VendorBcSize] = '\0';
       }
+    }
+
+    // Номера этого телефона - только из файла на его ESP: в исходниках и в образе их быть не должно.
+    if (EFI_ERROR (ReadEspFilePages (L"\\EFI\\bootmenu\\device.conf", (VOID **)&DevConf, &DevConfSize, &DevConfPages))) {
+      DevConf = NULL; DevConfSize = 0;
     }
 
     BcExtra[0] = '\0';
@@ -825,15 +857,18 @@ EFI_STATUS BootAndroidImage (IN EFI_HANDLE ImageHandle, IN CANVAS *C, IN MENU_CO
     AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.hardware.cpu.pagesize", "4096");
     AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.load_modules_parallel", "true");
     AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.memcg",                 "1");
-    AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.serialno",              "320143790491");
+    AppendDeviceId (BcExtra, sizeof (BcExtra), VendorBcStr, DevConf, DevConfSize, "serialno", "cerro");
     AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.dtb_idx",               "1");
     AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.dtbo_idx",              "3");
-    AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.emmcid",                "79ca2e95");
+    AppendDeviceId (BcExtra, sizeof (BcExtra), VendorBcStr, DevConf, DevConfSize, "emmcid", NULL);
     AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.product.vendor.sku",    "pineapple");
     AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.force_normal_boot",     "0");
     if (IsRecovery) {
       AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.mode",                "recovery");
     } else {
+      if (gAndroidCharger) {
+        AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.mode",              "charger");
+      }
       AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.vbmeta.avb_version",         "1.0");
       AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.vbmeta.device_state",        "unlocked");
       AppendBcIfMissing (BcExtra, sizeof (BcExtra), VendorBcStr, "androidboot.vbmeta.hash_alg",            "sha256");
@@ -843,6 +878,7 @@ EFI_STATUS BootAndroidImage (IN EFI_HANDLE ImageHandle, IN CANVAS *C, IN MENU_CO
     }
 
     if (VendorBcStr != NULL) { FreePool (VendorBcStr); }
+    if (DevConf != NULL) { gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)DevConf, DevConfPages); DevConf = NULL; }
 
     BcExtraLen  = AsciiStrLen (BcExtra);
     BcRawLen    = VendorBcSize + BcExtraLen;

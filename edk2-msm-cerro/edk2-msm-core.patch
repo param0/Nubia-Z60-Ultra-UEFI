@@ -1,13 +1,48 @@
+diff --git a/Platform/RenegadePkg/Drivers/PlatformSmbiosDxe/PlatformSmbiosDxe.c b/Platform/RenegadePkg/Drivers/PlatformSmbiosDxe/PlatformSmbiosDxe.c
+index fa3a68f..95fbeba 100644
+--- a/Platform/RenegadePkg/Drivers/PlatformSmbiosDxe/PlatformSmbiosDxe.c
++++ b/Platform/RenegadePkg/Drivers/PlatformSmbiosDxe/PlatformSmbiosDxe.c
+@@ -370,6 +370,8 @@ CHAR8 *mOemStringsType11Strings[] = {
+ /***********************************************************************
+         SMBIOS data definition  TYPE16  Physical Memory ArrayInformation
+ ************************************************************************/
++UINT64 gInstalledMemory = 0;  // bytes, also used by SOCSmbiosInfoLib
++
+ SMBIOS_TABLE_TYPE16 mPhyMemArrayInfoType16 = {
+     {EFI_SMBIOS_TYPE_PHYSICAL_MEMORY_ARRAY, sizeof(SMBIOS_TABLE_TYPE16), 0},
+     MemoryArrayLocationSystemBoard, // Location;                       ///< The
+@@ -593,6 +595,20 @@ PlatformSmbiosDriverEntryPoint(
+       (EFI_SMBIOS_TABLE_HEADER *)&mOemStringsType11, mOemStringsType11Strings,
+       NULL);
+ 
++  // Installed size: the firmware tells what is left after its own carve-outs, so round up to a whole 2 GiB
++  // (11.9 -> 12, 7.9 -> 8, 15.8 -> 16, 23.8 -> 24).
++  {
++    UINTN Bank = 0;
++    UINT64 Base = 0, Size = 0, Total = 0;
++    while (fdt_get_memory(Fdt, (int)Bank++, (uint64_t*)&Base, (uint64_t*)&Size)) {
++      Total += Size;
++    }
++    if (Total != 0) {
++      gInstalledMemory = (Total + SIZE_2GB - 1) & ~((UINT64)SIZE_2GB - 1);
++      mPhyMemArrayInfoType16.MaximumCapacity = (UINT32)RShiftU64(gInstalledMemory, 10);
++    }
++  }
++
+   // TYPE16 Physical Memory Array Information
+   LogSmbiosData(
+       (EFI_SMBIOS_TABLE_HEADER *)&mPhyMemArrayInfoType16,
 diff --git a/Platform/RenegadePkg/Library/PlatformBootManagerLib/PlatformBm.c b/Platform/RenegadePkg/Library/PlatformBootManagerLib/PlatformBm.c
-index 8f3cb32..94c7127 100644
+index 8f3cb32..1e58dcf 100644
 --- a/Platform/RenegadePkg/Library/PlatformBootManagerLib/PlatformBm.c
 +++ b/Platform/RenegadePkg/Library/PlatformBootManagerLib/PlatformBm.c
-@@ -672,6 +672,15 @@ VOID EFIAPI PlatformBootManagerAfterConsole(VOID)
+@@ -667,6 +667,16 @@ VOID EFIAPI PlatformBootManagerAfterConsole(VOID)
    //
-   EfiBootManagerRefreshAllBootOption();
+   HandleCapsules();
  
 +  //
-+  // Register BootMenu first so it launches automatically on boot
++  // Register BootMenu BEFORE RefreshAllBootOption so BootMenu is ALWAYS BootOrder[0]
++  // (prevents Windows bcdboot / \EFI\BOOT\BOOTAA64.EFI from hijacking boot without KEP).
 +  //
 +  {
 +    EFI_GUID  BootMenuGuid = { 0x7E4B9C10, 0x2D3A, 0x4F58, { 0x9C, 0x1E, 0x6A, 0x0B, 0x5D, 0x8E, 0x3F, 0x21 } };
@@ -16,7 +51,7 @@ index 8f3cb32..94c7127 100644
 +  }
 +
    //
-   // Register UEFI Shell
+   // Enumerate all possible boot options.
    //
 diff --git a/Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.c b/Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.c
 index d5d6fe1..868ddf3 100644
@@ -288,6 +323,71 @@ index 4039b75..1783685 100644
    }
  
    if (InterruptState)
+diff --git a/Silicon/Qualcomm/QcomPkg/Library/MemoryInitPeiLib/MemoryInitPeiLib.c b/Silicon/Qualcomm/QcomPkg/Library/MemoryInitPeiLib/MemoryInitPeiLib.c
+index 3f3cce9..71e512c 100755
+--- a/Silicon/Qualcomm/QcomPkg/Library/MemoryInitPeiLib/MemoryInitPeiLib.c
++++ b/Silicon/Qualcomm/QcomPkg/Library/MemoryInitPeiLib/MemoryInitPeiLib.c
+@@ -65,6 +65,51 @@ VOID AddHob(PARM_MEMORY_REGION_DESCRIPTOR_EX Desc)
+   }
+ }
+ 
++/*
++  RAM above 4 GiB: take the real size of every bank from the bootloader's device tree, so one image fits the
++  8, 12, 16 and 24 GB versions of a phone. A bank the tree does not list is dropped. Without high banks in the tree
++  the static map stays as it is.
++*/
++STATIC
++VOID
++FitHighMemory(IN fdt *Fdt, IN OUT PARM_MEMORY_REGION_DESCRIPTOR_EX Map)
++{
++  UINT64 Base[32], Size[32];
++  UINTN  Banks = 0, Node, i;
++  PARM_MEMORY_REGION_DESCRIPTOR_EX In, Out;
++
++  for (Node = 0; Banks < 32 && fdt_get_memory(Fdt, (int)Node, (uint64_t*)&Base[Banks], (uint64_t*)&Size[Banks]); Node++) {
++    if (Base[Banks] >= SIZE_4GB && Size[Banks] != 0) {
++      Banks++;
++    }
++  }
++  if (Banks == 0) {
++    return;
++  }
++
++  for (In = Out = Map; In->Length != 0; In++) {
++    if (In->HobOption == AddMem && In->MemoryType == EfiConventionalMemory && In->Address >= SIZE_4GB) {
++      for (i = 0; i < Banks && !(In->Address >= Base[i] && In->Address < Base[i] + Size[i]); i++) {
++      }
++      if (i == Banks) {
++        DEBUG((EFI_D_WARN, "No RAM at 0x%lx, dropped\n", In->Address));
++        continue;
++      }
++      if (In->Address == Base[i] && In->Length != Size[i]) {
++        DEBUG((EFI_D_WARN, "RAM at 0x%lx: 0x%lx -> 0x%lx\n", In->Address, In->Length, Size[i]));
++        In->Length = Size[i];
++      }
++    }
++    if (Out != In) {
++      *Out = *In;
++    }
++    Out++;
++  }
++  if (Out != In) {
++    *Out = *In;
++  }
++}
++
+ /*++
+ 
+ Routine Description:
+@@ -122,6 +167,8 @@ MemoryPeim(IN EFI_PHYSICAL_ADDRESS UefiMemoryBase, IN UINT64 UefiMemorySize)
+   DEBUG((EFI_D_INFO, "FDT Memory Total: 0x%016lx (%d GiB)\n", MemoryTotal, MemoryTotal / SIZE_GB));
+   DEBUG((EFI_D_INFO, "Select Config: %d GiB\n", MemGB));
+ 
++  FitHighMemory(Fdt, MemoryDescriptorEx);
++
+   // Run through each memory descriptor
+   while (MemoryDescriptorEx->Length != 0) {
+     if (MemoryDescriptorEx->MemoryType == EfiConventionalMemory)
 diff --git a/Silicon/Qualcomm/QcomPkg/PrePi/Pi.c b/Silicon/Qualcomm/QcomPkg/PrePi/Pi.c
 index 6639f62..a5f4400 100755
 --- a/Silicon/Qualcomm/QcomPkg/PrePi/Pi.c

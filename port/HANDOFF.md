@@ -22,7 +22,7 @@
 ## Пути
 
 ```
-/home/sasha/cerro-uefi                  корень проекта
+/home/sasha/cerro/uefi                  корень проекта
   edk2-msm/build.sh -d cerro -r DEBUG   сборка (~40 с) -> boot-cerro.img
   boot-cerro-giulia.img                 образ, который грузим (копия boot-cerro.img)
   port/                                 инструменты отладки
@@ -35,7 +35,7 @@
 Сборка и установка образа:
 
 ```
-cd /home/sasha/cerro-uefi
+cd /home/sasha/cerro/uefi
 edk2-msm/build.sh -d cerro -r DEBUG && cp boot-cerro.img boot-cerro-giulia.img
 ```
 
@@ -44,7 +44,7 @@ edk2-msm/build.sh -d cerro -r DEBUG && cp boot-cerro.img boot-cerro-giulia.img
 Один круг — около полутора минут, человек не нужен.
 
 ```
-cd /home/sasha/cerro-uefi
+cd /home/sasha/cerro/uefi
 port/cycle.sh boot-cerro-giulia.img /tmp/<куда>/cy01
 ```
 

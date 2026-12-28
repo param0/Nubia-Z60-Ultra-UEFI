@@ -24,7 +24,12 @@ typedef enum {
   ActionMsd,        // USB Mass Storage (UFS LU0 -> ПК)
   ActionGames,      // мини-игры
   ActionSettings,   // настройки (темы MD3, таймер, сведения, Shell)
-  ActionShell       // UEFI Shell
+  ActionShell,      // UEFI Shell
+  ActionUsbScan,    // поднять USB-хост и искать загрузочную флешку
+  ActionUsbBoot,    // загрузиться с найденной флешки
+  ActionPowerOff,   // выключить
+  ActionRestart,    // обычная перезагрузка
+  ActionCharge      // офлайн-зарядка Android
 } MENU_ACTION;
 
 typedef enum {
@@ -41,7 +46,11 @@ typedef enum {
   IconEdl,
   IconShell,
   IconBack,
-  IconInfo
+  IconInfo,
+  IconBattery,
+  IconPower,
+  IconRestart,
+  IconCharge
 } ICON_KIND;
 
 typedef struct {
@@ -91,12 +100,14 @@ typedef struct {
   UINTN       Count;
   CHAR8       BootOrder[MAX_ENTRIES][MAX_STR];
   UINTN       BootOrderCount;
+  BOOLEAN     NoAutoCharge;   // offcharge = 0: не уходить в зарядку при включении от кабеля
 } MENU_CONFIG;
 
 // Config.c
 EFI_STATUS ConfigLoad (IN EFI_HANDLE ImageHandle, OUT MENU_CONFIG *Cfg);
 EFI_STATUS ConfigSave (IN CONST MENU_CONFIG *Cfg);
 BOOLEAN    EspFileExists (IN CONST CHAR16 *Path);
+EFI_STATUS EspReadFile (IN CHAR16 *Path, IN UINTN MaxSize, OUT VOID **Buf, OUT UINTN *Size);
 VOID       ConfigDefaults (OUT MENU_CONFIG *Cfg);
 VOID       ConfigScanEspCustomEntries (IN OUT MENU_CONFIG *Cfg);
 VOID       ConfigApplyOrder (IN OUT MENU_CONFIG *Cfg);
@@ -163,6 +174,46 @@ VOID          GoodixSelfTestPins (VOID);
 CONST CHAR16 *GoodixPinDiag (VOID);
 BOOLEAN       GoodixTouchReady (VOID);
 CONST CHAR16 *GoodixTouchDiag (VOID);
+
+// Battery.c — чтение батареи и зарядки через протоколы блоба PmicDxe.
+// Только чтение: ни одной записи в PMIC.
+VOID          BatteryProbe (VOID);
+CONST CHAR16 *BatteryDiag (VOID);
+CONST CHAR16 *ChargerDiag (VOID);
+BOOLEAN       BatteryKnown (VOID);
+UINT32        BatteryPercent (VOID);
+INT32         BatteryMilliVolt (VOID);
+INT32         BatteryMilliAmp (VOID);
+INT32         BatteryDeci (VOID);
+BOOLEAN       UsbinPresent (VOID);
 BOOLEAN       GoodixTouchPoll (IN CANVAS *C, OUT INTN *Tx, OUT INTN *Ty);
+
+// Power.c
+#define USB_BOOT_PATH  L"\\EFI\\BOOT\\BOOTAA64.EFI"
+extern BOOLEAN gAndroidCharger;
+BOOLEAN       BootedByCharger (VOID);
+BOOLEAN       BatteryRefresh (VOID);
+BOOLEAN       BatteryShown (OUT UINT32 *Percent, OUT BOOLEAN *Approx);
+BOOLEAN       BatteryPlugged (VOID);
+BOOLEAN       BatteryLow (VOID);                    // 5 % и меньше
+INTN          BatteryDrawChip (IN CANVAS *C, IN THEME *T, IN INTN Right, IN INTN Y);
+BOOLEAN       IsUsbHandle (IN EFI_HANDLE Handle);
+EFI_HANDLE    UsbBootHandle (IN UINTN Index);
+BOOLEAN       UsbRefreshEntries (IN OUT MENU_CONFIG *Cfg);
+EFI_STATUS    UsbHostStart (VOID);
+BOOLEAN       UsbPortPower (VOID);
+BOOLEAN       UsbHostRestart (VOID);
+
+// Charge.c
+VOID EFIAPI   BootLog (IN CONST CHAR16 *Fmt, ...);   // журнал в памяти, на экран не выводится
+VOID          BootLogSave (VOID);
+UINT64        UptimeMs (VOID);
+VOID          DrawBolt (IN CANVAS *C, IN INTN X, IN INTN Y, IN INTN W, IN INTN H, IN UINT32 Rgb);
+BOOLEAN       AdspStart (VOID);
+BOOLEAN       AdspIsUp (VOID);
+BOOLEAN       NextTake (OUT CHAR8 *Id);             // Id -- буфер MAX_STR
+VOID          NextReset (IN CONST CHAR8 *Id);
+VOID          BootLogKeepPrev (VOID);
+VOID          NextMark (IN CONST CHAR8 *Id);
 
 #endif

@@ -4,13 +4,13 @@
 
 # Nubia Z60 Ultra — EDK2 UEFI
 
-**Native-touch EDK2 UEFI & Multiboot Manager for Nubia Z60 Ultra (`cerro` / `NX721J`, Snapdragon 8 Gen 3 / SM8650).**
+**Unified Native-Touch EDK2 UEFI & Multiboot Manager for Nubia Z60 Ultra (`SM8650-AB`) & Z60 Ultra Leading Version (`SM8650-AC`, `cerro` / `NX721J`).**
 
-Boot **Android**, **Arch Linux ARM**, **Windows ARM**, and drop-in custom OSes with a clean OLED dashboard, native Goodix GT9916 touchscreen, unlimited-duration USB Mass Storage, and cross-platform Windows / Linux / macOS tools.
+Boot **Android**, **Arch Linux ARM**, **Windows ARM**, **USB flash drives**, and drop-in custom OSes with a clean OLED dashboard, native Goodix GT9916 touchscreen, in-menu & offline charging, unlimited-duration USB Mass Storage, and cross-platform Windows / Linux / macOS tools.
 
-![Device](https://img.shields.io/badge/Device-Nubia%20Z60%20Ultra%20(SM8650)-283852?style=flat-square)
+![Device](https://img.shields.io/badge/Device-Z60%20Ultra%20%2B%20Leading%20(SM8650--AB%2FAC)-283852?style=flat-square)
 ![Touch](https://img.shields.io/badge/Touch-Goodix%20GT9916%20(RPMh%20%2B%20SPI4)-191D24?style=flat-square)
-![RAM](https://img.shields.io/badge/RAM-10%20GiB%20Exposed-283852?style=flat-square)
+![RAM](https://img.shields.io/badge/RAM-Dynamic%208%2F12%2F16%2F24%20GB-283852?style=flat-square)
 ![Tools](https://img.shields.io/badge/Tools-Windows%20%7C%20Linux%20%7C%20macOS-191D24?style=flat-square)
 ![License](https://img.shields.io/badge/License-BSD--2--Clause--Patent-283852?style=flat-square)
 
@@ -20,12 +20,16 @@ Boot **Android**, **Arch Linux ARM**, **Windows ARM**, and drop-in custom OSes w
 
 ---
 
-## Highlights (v2.0)
+## Highlights (v3.0)
 
 | Feature | Status | Details |
 | :--- | :---: | :--- |
+| **Unified Z60 Ultra + Leading** | Working | Single image for both **SM8650-AB** and **SM8650-AC (Leading Version)** with dynamic **8 / 12 / 16 / 24 GB RAM** detection from live ABL FDT |
+| **Windows ARM Bring-up** | Working | Full SM8650 ACPI tables (FACP, MADT, GTDT, MCFG, UFS, USB, PCIe0), PCIe0/Wi-Fi init, USB Host/Peripheral switching, KEP |
+| **Charging & Battery HUD** | Working | Header battery indicator, active ADSP charging inside BootMenu, offline charging mode (`Charge` / `kmparam.mode=charger`) |
+| **USB Drive Boot & Ventoy** | Working | Boot `\EFI\BOOT\BOOTAA64.EFI` from USB OTG flash drives + optional in-memory Ventoy MBR override (`\EFI\bootmenu\ventoy.mbr`) |
 | **Native Touchscreen** | Working | Goodix GT9916 (`brl-d`) driven natively via `CmdDbDxe` + `RpmhDxe` (`ldob12` 1.8V) + `DALTLMM` (`GPIO28` 3.0V + SPI4) |
-| **3-Zone OLED Dashboard** | Working | Hero OS tiles (2-column), Tools row, Service dock, 4×4 anti-aliased corners, vertical gradients, 5 dark palettes |
+| **3-Zone OLED Dashboard** | Working | Hero OS tiles (2-column), Tools row, Service dock (with `Reboot` & `Power off`), zone-sorted button nav, 4×4 AA, 5 dark palettes |
 | **Drop-in Multiboot** | Working | Drop any `.efi` or Android `.img` into `\EFI\<os_name>\` — auto-discovered on boot |
 | **Default OS & Boot Order** | Working | Configurable directly in Settings (`\EFI\bootmenu\settings.conf`), `DEFAULT` badge on main screen |
 | **USB Mass Storage (UFS)** | Working | Watchdog disabled (`SetWatchdogTimer(0)`) for multi-GB transfers without reboots; re-entry bug fixed |

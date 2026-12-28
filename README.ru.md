@@ -4,13 +4,13 @@
 
 # Nubia Z60 Ultra — EDK2 UEFI
 
-**EDK2 UEFI с нативным тачскрином и мультибутом для Nubia Z60 Ultra (`cerro` / `NX721J`, Snapdragon 8 Gen 3 / SM8650).**
+**Единый EDK2 UEFI с нативным тачскрином и мультибутом для Nubia Z60 Ultra (`SM8650-AB`) и Z60 Ultra Leading Version (`SM8650-AC`, `cerro` / `NX721J`).**
 
-Запускайте **Android**, **Arch Linux ARM**, **Windows ARM** и любые свои ОС со строгим OLED-интерфейсом, работающим тачскрином Goodix GT9916, стабильным USB Mass Storage и кроссплатформенными скриптами для **Windows / Linux / macOS**.
+Запускайте **Android**, **Arch Linux ARM**, **Windows ARM**, **загрузочные USB-флешки** и любые свои ОС со строгим OLED-интерфейсом, работающим тачскрином Goodix GT9916, зарядкой в меню и оффлайн-зарядкой, стабильным USB Mass Storage и кроссплатформенными скриптами для **Windows / Linux / macOS**.
 
-![Device](https://img.shields.io/badge/Устройство-Nubia%20Z60%20Ultra%20(SM8650)-283852?style=flat-square)
+![Device](https://img.shields.io/badge/Устройство-Z60%20Ultra%20%2B%20Leading%20(SM8650--AB%2FAC)-283852?style=flat-square)
 ![Touch](https://img.shields.io/badge/Тачскрин-Goodix%20GT9916%20(RPMh%20%2B%20SPI4)-191D24?style=flat-square)
-![RAM](https://img.shields.io/badge/ОЗУ-10%20ГиБ-283852?style=flat-square)
+![RAM](https://img.shields.io/badge/ОЗУ-Авто%208%2F12%2F16%2F24%20ГБ-283852?style=flat-square)
 ![Tools](https://img.shields.io/badge/Скрипты-Windows%20%7C%20Linux%20%7C%20macOS-191D24?style=flat-square)
 ![License](https://img.shields.io/badge/Лицензия-BSD--2--Clause--Patent-283852?style=flat-square)
 
@@ -20,12 +20,16 @@
 
 ---
 
-## Что нового в v2.0
+## Что нового в v3.0
 
 | Возможность | Статус | Подробности |
 | :--- | :---: | :--- |
+| **Единый образ Z60 Ultra + Leading** | Работает | Один образ для **SM8650-AB** и **SM8650-AC (Leading Version)** с автоопределением ОЗУ **8 / 12 / 16 / 24 ГБ** из живого FDT |
+| **Поддержка Windows ARM** | Работает | Таблицы ACPI SM8650 (FACP, MADT, GTDT, MCFG, UFS, USB, PCIe0), инициализация PCIe0/Wi-Fi, переключение USB Host/Peripheral, KEP |
+| **Зарядка и индикатор батареи** | Работает | Батарея в шапке меню, зарядка через ADSP прямо в меню, режим оффлайн-зарядки (`Зарядка` / `kmparam.mode=charger`) |
+| **Загрузка с USB-флешек и Ventoy** | Работает | Запуск `\EFI\BOOT\BOOTAA64.EFI` с USB-накопителей + опциональная подмена MBR в памяти (`\EFI\bootmenu\ventoy.mbr`) |
 | **Нативный тачскрин** | Работает | Goodix GT9916 (`brl-d`): питание `ldob12` 1.8 В через `CmdDbDxe` + `RpmhDxe`, AVDD 3.0 В через `GPIO28`, обмен по SPI4 через `DALTLMM` |
-| **3-зонный OLED-дизайн** | Работает | Крупные Hero-плитки ОС (2 в ряд), ряд инструментов, нижний ряд сервисных режимов, сглаживание 4×4 AA, вертикальные градиенты, 5 тёмных палитр |
+| **3-зонный OLED-дизайн** | Работает | Hero-плитки ОС, ряд инструментов, сервисный ряд (`Перезагрузка`, `Выключить`), навигация кнопками по порядку зон, 5 тёмных палитр |
 | **Автообнаружение ОС** | Работает | Достаточно положить `.efi` или `.img` в любую папку `\EFI\<имя_ос>\` — пункт появится в меню сам |
 | **ОС по умолчанию и порядок** | Работает | Настраиваются прямо в «Настройках» (`\EFI\bootmenu\settings.conf`), на главном экране виден бейдж `DEFAULT` |
 | **USB Mass Storage (UFS)** | Работает | Отключён UEFI Watchdog (`SetWatchdogTimer(0)`) — можно копировать десятки ГБ без перезагрузок; исправлен повторный вход |

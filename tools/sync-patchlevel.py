@@ -149,6 +149,7 @@ def main() -> None:
         "--partition_size", str(PARTITION_SIZE),
         "--algorithm", "SHA256_RSA2048",
         "--key", str(avbkey),
+        "--salt", os.urandom(32).hex(),
     ]
     subprocess.run(cmd, check=True)
     shutil.move(str(tmp_img), str(out_img))
