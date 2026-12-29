@@ -71,6 +71,49 @@ def _get_openssl_binary():
 
 AVB_OPENSSL = _get_openssl_binary()
 
+
+def _read_pem_rsa_key(key_path):
+  """Reads modulus and private exponent of an unencrypted PEM key without openssl.
+
+  Windows has no openssl, and signing with it used to be the step on which the
+  installer failed there.
+
+  Returns:
+    A (modulus, private_exponent) tuple or None if this is some other kind of key.
+  """
+  def items(data):
+    pos = 0
+    out = []
+    while pos < len(data):
+      tag, size = data[pos], data[pos + 1]
+      pos += 2
+      if size & 0x80:
+        count = size & 0x7f
+        size = int.from_bytes(data[pos:pos + count], 'big')
+        pos += count
+      out.append((tag, data[pos:pos + size]))
+      pos += size
+    return out
+
+  try:
+    with open(key_path, 'r') as f:
+      lines = f.read().split('\n')
+    lines = [l.strip() for l in lines]
+    begin = [i for i, l in enumerate(lines)
+             if l in ('-----BEGIN PRIVATE KEY-----',
+                      '-----BEGIN RSA PRIVATE KEY-----')][0]
+    end = [i for i, l in enumerate(lines) if l.startswith('-----END')][0]
+    body = lines[begin + 1:end]
+    if any(':' in l for l in body):  # Encrypted.
+      return None
+    fields = items(items(binascii.a2b_base64(''.join(body)))[0][1])
+    if 'RSA' not in lines[begin]:  # PKCS#8 wraps the PKCS#1 structure.
+      fields = items(items(fields[2][1])[0][1])
+    return (int.from_bytes(fields[1][1], 'big'),
+            int.from_bytes(fields[3][1], 'big'))
+  except (IOError, IndexError, ValueError):
+    return None
+
 # Known values for certificate "usage" field. These values must match the
 # libavb_cert implementation.
 #
@@ -440,6 +483,11 @@ class RSAPublicKey(object):
     # but unfortunately PyCrypto is not available in the builder. So
     # instead just parse openssl(1) output to get this
     # information. It's ugly but...
+    pem = None if key_password else _read_pem_rsa_key(key_path)
+    if pem:
+      num_bits = round_to_pow2(int(math.ceil(math.log(pem[0], 2))))
+      return RSAPublicKey(key_path, pem[0], num_bits)
+
     args = [AVB_OPENSSL, 'rsa', '-in', key_path, '-modulus', '-noout']
     if key_password:
       args += ['--passin', 'pass:' + key_password]
@@ -579,7 +627,14 @@ class RSAPublicKey(object):
     # Calculates the signature.
     padding_and_hash = algorithm.padding + digest
     p = None
-    if signing_helper_with_files is not None:
+    pem = None
+    if (signing_helper_with_files is None and signing_helper is None and
+        not self.key_password):
+      pem = _read_pem_rsa_key(self.key_path)
+    if pem:
+      signature = pow(int.from_bytes(padding_and_hash, 'big'), pem[1],
+                      pem[0]).to_bytes(algorithm.signature_num_bytes, 'big')
+    elif signing_helper_with_files is not None:
       with tempfile.NamedTemporaryFile() as signing_file:
         signing_file.write(padding_and_hash)
         signing_file.flush()
@@ -942,6 +997,9 @@ def load_public_key(key_path):
       key_password = pout.decode('utf-8')
     else:
       print('Failed to get password for key', key_path)
+
+  if not key_password and _read_pem_rsa_key(key_path):
+    return RSAPublicKey.load(key_path)
 
   # Attempt 1: Check if it's an RSA key (private key format)
   args = [AVB_OPENSSL, 'rsa', '-in', key_path, '-noout']

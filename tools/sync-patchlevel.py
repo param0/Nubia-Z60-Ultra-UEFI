@@ -6,6 +6,7 @@ and AVB re-signer for Nubia Z60 Ultra (cerro / NX721J) EDK2 UEFI.
 No Linux or EDK2 rebuild required! Patches 4 bytes of os_version in the
 ANDROID! header of boot-cerro.img and signs it with the bundled AOSP
 avbtool.py + testkey_rsa2048.pem so TrustZone KeyMint accepts /data keys.
+Works without openssl.
 
 Usage:
   python3 sync-patchlevel.py --boot path/to/android_boot.img [--flash]
@@ -87,6 +88,7 @@ def main() -> None:
     parser.add_argument("--boot", type=Path, default=None, help="Reference Android boot.img to copy os_ver from")
     parser.add_argument("--date", type=str, default=None, help="Target security patch date YYYY-MM (e.g. 2027-01)")
     parser.add_argument("--android", type=str, default="17.0.0", help="Target Android version (default: 17.0.0)")
+    parser.add_argument("--keep", action="store_true", help="Keep os_ver of the base image, only sign it")
     parser.add_argument("--flash", action="store_true", help="Flash output image to active boot slot via fastboot")
     args = parser.parse_args()
 
@@ -117,6 +119,8 @@ def main() -> None:
         target_osv = read_os_version(args.boot)
     elif args.date:
         target_osv = encode_os_version(args.android, args.date)
+    elif args.keep:
+        target_osv = read_os_version(base_img)
     else:
         print("=== Nubia Z60 Ultra UEFI Patch-Level Sync ===")
         print(f"Base UEFI: {base_img}  [{fmt_os_version(read_os_version(base_img))}]")
@@ -156,7 +160,7 @@ def main() -> None:
     print(f"Done! Signed UEFI saved to: {out_img}")
 
     do_flash = args.flash
-    if not do_flash and not (args.boot or args.date):
+    if not do_flash and not (args.boot or args.date or args.keep):
         ans = input("Flash to phone now via fastboot? [y/N]: ").strip().lower()
         do_flash = ans in ("y", "yes", "д", "да")
 

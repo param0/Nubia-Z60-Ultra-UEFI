@@ -1,0 +1,6 @@
+*.sh text eol=lf
+*.command text eol=lf
+*.py text eol=lf
+*.pem text eol=lf
+*.cmd -text
+tools/bin/*-aarch64 binary
