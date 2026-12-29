@@ -1,46 +1,81 @@
 {
-  "repo": "Nubia-Z60-Ultra-UEFI",
-  "kind": "cerro",
-  "demo_mode": "recovery",
-  "version": "v3.0.0",
-  "title_ru": "EDK2 UEFI и меню загрузки",
-  "title_en": "EDK2 UEFI & Boot Menu",
-  "connect_ru": "Загрузите телефон в кастомное Recovery (AERA, TWRP или OrangeFox) и подключите кабелем USB-C.",
-  "connect_en": "Boot the phone into custom Recovery (AERA, TWRP or OrangeFox) and connect via USB-C.",
-  "modes": [
-    {
-      "key": "4",
-      "title_ru": "Установить или обновить UEFI v3.0",
-      "title_en": "Install or update UEFI v3.0",
-      "desc_ru": "Скачивает свежий UEFI, сохраняет копию boot Android, синхронизирует патч безопасности и обновляет меню. Данные не трогает.",
-      "desc_en": "Downloads latest UEFI, backs up Android boot, syncs security patch level and updates the boot menu. Data stays intact."
-    },
-    {
-      "key": "sync",
-      "title_ru": "Синхронизировать патч безопасности Android",
-      "title_en": "Sync Android security patch level",
-      "desc_ru": "После обновления Android переносит os_version в заголовок UEFI за 2 секунды (без пересборки EDK2).",
-      "desc_en": "After an Android OTA, copies os_version into the UEFI header in 2 seconds (no EDK2 rebuild needed)."
-    },
-    {
-      "key": "1",
-      "slider": true,
-      "title_ru": "Установить UEFI + Arch Linux (с копией Android)",
-      "title_en": "Install UEFI + Arch Linux (with Android backup)",
-      "desc_ru": "Полная установка дуалбута Android + Arch Linux ARM с сохранением /data.",
-      "desc_en": "Full Android + Arch Linux ARM dual-boot setup with /data backup.",
-      "erases_ru": "Раздел Android будет пересоздан после сохранения резервной копии на ПК.",
-      "erases_en": "Android userdata will be recreated after backing it up to your PC."
-    },
-    {
-      "key": "2",
-      "slider": true,
-      "title_ru": "Установить UEFI + Arch Linux (чисто)",
-      "title_en": "Install UEFI + Arch Linux (clean)",
-      "desc_ru": "Чистая разметка Android + Arch Linux ARM с выбором размера.",
-      "desc_en": "Clean Android + Arch Linux ARM partitioning with custom size.",
-      "erases_ru": "Все данные Android будут стёрты.",
-      "erases_en": "All Android data will be erased."
-    }
-  ]
+ "repo": "Nubia-Z60-Ultra-UEFI",
+ "kind": "cerro",
+ "demo_mode": "recovery",
+ "version": "v3.0.0",
+ "title_ru": "EDK2 UEFI и меню загрузки",
+ "title_en": "EDK2 UEFI & Boot Menu",
+ "connect_ru": "Загрузите телефон в кастомное Recovery (AERA, TWRP или OrangeFox) и подключите кабелем USB-C.",
+ "connect_en": "Boot the phone into custom Recovery (AERA, TWRP or OrangeFox) and connect via USB-C.",
+ "modes": [
+  {
+   "key": "4",
+   "title_ru": "Установить или обновить UEFI v3.0",
+   "title_en": "Install or update UEFI v3.0",
+   "desc_ru": "Скачивает свежий UEFI, сохраняет копию boot Android, синхронизирует патч безопасности и обновляет меню. Данные не трогает.",
+   "desc_en": "Downloads latest UEFI, backs up Android boot, syncs security patch level and updates the boot menu. Data stays intact.",
+   "files": true
+  },
+  {
+   "key": "sync",
+   "title_ru": "Синхронизировать патч безопасности Android",
+   "title_en": "Sync Android security patch level",
+   "desc_ru": "После обновления Android переносит os_version в заголовок UEFI за 2 секунды (без пересборки EDK2).",
+   "desc_en": "After an Android OTA, copies os_version into the UEFI header in 2 seconds (no EDK2 rebuild needed).",
+   "files": false
+  },
+  {
+   "key": "1",
+   "slider": true,
+   "title_ru": "Установить UEFI + Arch Linux (с копией Android)",
+   "title_en": "Install UEFI + Arch Linux (with Android backup)",
+   "desc_ru": "Полная установка дуалбута Android + Arch Linux ARM с сохранением /data.",
+   "desc_en": "Full Android + Arch Linux ARM dual-boot setup with /data backup.",
+   "erases_ru": "Раздел Android будет пересоздан после сохранения резервной копии на ПК.",
+   "erases_en": "Android userdata will be recreated after backing it up to your PC.",
+   "files": false
+  },
+  {
+   "key": "2",
+   "slider": true,
+   "title_ru": "Установить UEFI + Arch Linux (чисто)",
+   "title_en": "Install UEFI + Arch Linux (clean)",
+   "desc_ru": "Чистая разметка Android + Arch Linux ARM с выбором размера.",
+   "desc_en": "Clean Android + Arch Linux ARM partitioning with custom size.",
+   "erases_ru": "Все данные Android будут стёрты.",
+   "erases_en": "All Android data will be erased.",
+   "files": false
+  }
+ ],
+ "device": "cerro",
+ "device_name": "nubia Z60 Ultra",
+ "codenames": [
+  "cerro",
+  "nx721j",
+  "pineapple"
+ ],
+ "accent": [
+  "#38a8ff",
+  "#2454ff",
+  "#0ea5a5"
+ ],
+ "file_re": "^boot.*\\.img$",
+ "demo_assets": [
+  {
+   "name": "boot-cerro-8gb.img",
+   "size": 7254016
+  },
+  {
+   "name": "boot-cerro.img",
+   "size": 7254016
+  },
+  {
+   "name": "boot-uefi-cerro.img",
+   "size": 100663296
+  },
+  {
+   "name": "SHA256SUMS.txt",
+   "size": 252
+  }
+ ]
 }

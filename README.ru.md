@@ -10,7 +10,7 @@
 
 <a href="https://param0.github.io/Nubia-Z60-Ultra-UEFI/?lang=ru#works"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/status-ru-dark.svg"><img src="assets/status-ru-light.svg" width="100%" alt="EDK2 UEFI и меню загрузки для nubia Z60 Ultra"></picture></a>
 
-Синяя плитка работает, с рамкой — частично, серая — пока нет. На [странице проекта](https://param0.github.io/Nubia-Z60-Ultra-UEFI/?lang=ru#works) плитки можно нажимать, а ниже те же подробности списком:
+Яркая плитка работает, с рамкой — частично, серая — пока нет. На [странице проекта](https://param0.github.io/Nubia-Z60-Ultra-UEFI/?lang=ru#works) плитки можно нажимать, а ниже те же подробности списком:
 
 <details>
 <summary><b>Подробный список возможностей</b></summary>

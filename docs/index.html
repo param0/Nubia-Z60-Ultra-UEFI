@@ -14,6 +14,7 @@
 (() => { const r = document.documentElement, get = k => { try { return localStorage.getItem(k); } catch { return null; } }, q = new URLSearchParams(location.search).get("lang");
   r.dataset.lang = r.lang = (q || get("lang") || navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en"; r.dataset.theme = get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); })();
 </script>
+<style id="tone">:root { --c1: #38a8ff; --c2: #2454ff; --c3: #0ea5a5; }</style>
 </head>
 <body>
 <div class="top"><div class="wrap">
@@ -41,7 +42,7 @@
 <main class="wrap">
 <section id="works">
   <h2><span lang="ru">Что работает</span><span lang="en">What works</span></h2>
-  <p class="soft" lang="ru">Синяя плитка работает, с рамкой — частично, серая — пока нет. Нажмите на любую, чтобы увидеть подробности.</p><p class="soft" lang="en">A lit tile works, an outlined one works partly, a grey one is missing. Click any tile for details.</p>
+  <p class="soft" lang="ru">Яркая плитка работает, с рамкой — частично, серая — пока нет. Нажмите на любую, чтобы увидеть подробности.</p><p class="soft" lang="en">A lit tile works, an outlined one works partly, a grey one is missing. Click any tile for details.</p>
   <div class="chips" role="group">
     <button type="button" data-show="" aria-pressed="true"><span lang="ru">Всё</span><span lang="en">Everything</span></button><button type="button" data-show="on" aria-pressed="false"><span lang="ru">Работает</span><span lang="en">Works</span> · 8</button>
   </div>
