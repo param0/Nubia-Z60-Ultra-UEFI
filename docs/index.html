@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDK2 UEFI & Boot Menu · nubia Z60 Ultra</title>
+<meta name="description" content="Unified EDK2 UEFI and native-touch Multiboot Manager for nubia Z60 Ultra & Leading Version (cerro / NX721J) with Windows ACPI, USB Boot, and browser installer.">
+<meta property="og:title" content="EDK2 UEFI & Boot Menu on nubia Z60 Ultra">
+<meta property="og:image" content="https://param0.github.io/Nubia-Z60-Ultra-UEFI/img/banner.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='5' width='14' height='14' rx='3' fill='%230067c0'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+<style>:root:not([data-lang=ru]) [lang=ru]:not(html), :root[data-lang=ru] [lang=en]:not(html) { display: none; }</style>
+<script>
+(() => { const r = document.documentElement, get = k => { try { return localStorage.getItem(k); } catch { return null; } }, q = new URLSearchParams(location.search).get("lang");
+  r.dataset.lang = r.lang = (q || get("lang") || navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en"; r.dataset.theme = get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); })();
+</script>
+</head>
+<body>
+<div class="top"><div class="wrap">
+  <b>nubia Z60 Ultra</b>
+  <nav>
+    <a href="#works"><span lang="ru">Что работает</span><span lang="en">What works</span></a>
+    <a href="#install"><span lang="ru">Установка</span><span lang="en">Installation</span></a>
+    <a href="#faq"><span lang="ru">Вопросы</span><span lang="en">Questions</span></a>
+  </nav>
+  <button type="button" id="lang"><span lang="ru">English</span><span lang="en">Русский</span></button>
+  <button type="button" id="theme" aria-label="Theme"><svg class="i" viewBox="0 0 24 24"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/></svg></button>
+</div></div>
+
+<header class="hero"><div class="wrap">
+  <h1><span lang="ru">EDK2 UEFI и меню загрузки для nubia Z60 Ultra</span><span lang="en">EDK2 UEFI & Boot Menu for nubia Z60 Ultra</span></h1>
+  <p class="lead soft" lang="ru">Единый образ EDK2 UEFI v3.0.0 для nubia Z60 Ultra (SM8650-AB) и Leading Version (SM8650-AC): динамическая память 8/12/16/24 ГБ, сенсорное OLED-меню загрузки, запуск Android, Arch Linux ARM, Windows 11 и флешек по USB-C.</p><p class="lead soft" lang="en">Unified EDK2 UEFI v3.0.0 for nubia Z60 Ultra (SM8650-AB) and Leading Version (SM8650-AC): dynamic 8/12/16/24 GB RAM detection, native-touch OLED Boot Menu, Android, Arch Linux ARM, Windows 11 and USB drive boot.</p>
+  <div class="acts">
+    <a class="btn main" href="https://github.com/param0/Nubia-Z60-Ultra-UEFI/releases/latest"><span lang="ru">Скачать релиз</span><span lang="en">Download release</span></a>
+    <a class="btn" href="#install"><span lang="ru">Попробовать установщик</span><span lang="en">Try the installer</span></a>
+    <a class="btn" href="https://github.com/param0/Nubia-Z60-Ultra-UEFI">GitHub</a>
+  </div>
+  <img src="img/banner.jpg" width="2560" height="1440" alt="EDK2 UEFI & Boot Menu on nubia Z60 Ultra">
+</div></header>
+
+<main class="wrap">
+<section id="works">
+  <h2><span lang="ru">Что работает</span><span lang="en">What works</span></h2>
+  <p class="soft" lang="ru">Синяя плитка работает, с рамкой — частично, серая — пока нет. Нажмите на любую, чтобы увидеть подробности.</p><p class="soft" lang="en">A lit tile works, an outlined one works partly, a grey one is missing. Click any tile for details.</p>
+  <div class="chips" role="group">
+    <button type="button" data-show="" aria-pressed="true"><span lang="ru">Всё</span><span lang="en">Everything</span></button><button type="button" data-show="on" aria-pressed="false"><span lang="ru">Работает</span><span lang="en">Works</span> · 8</button>
+  </div>
+  <div class="status"><div class="tiles">
+<button type="button" class="tile on" data-id="unified" data-state="on" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7zM10 10h4v4h-4zM9 7V4M15 7V4M9 20v-3M15 20v-3M7 9H4M7 15H4M20 9h-3M20 15h-3"/></svg><b><span lang="ru">Z60U + Leading</span><span lang="en">Z60U + Leading</span></b><span><span lang="ru">8 / 12 / 16 / 24 ГБ</span><span lang="en">8 / 12 / 16 / 24 GB</span></span><template><span class="tag on"><span lang="ru">Работает</span><span lang="en">Works</span></span><h3><span lang="ru">Z60U + Leading</span><span lang="en">Z60U + Leading</span></h3><p lang="ru">Один образ для SM8650-AB и SM8650-AC: объём ОЗУ определяется динамически из FDT загрузчика ABL.</p><p lang="en">Single image for SM8650-AB and SM8650-AC with dynamic RAM detection from live ABL FDT.</p></template></button>
+<button type="button" class="tile on" data-id="touch" data-state="on" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5.6a1.6 1.6 0 0 1 3.2 0V11l4.6.9a2 2 0 0 1 1.6 2.3l-.6 3.4a3.4 3.4 0 0 1-3.3 2.9h-2.7a3.4 3.4 0 0 1-2.7-1.3L5.6 15a1.5 1.5 0 0 1 2.2-2L9 14z"/></svg><b><span lang="ru">Сенсорное меню</span><span lang="en">Touch BootMenu</span></b><span><span lang="ru">Goodix GT9916</span><span lang="en">Goodix GT9916</span></span><template><span class="tag on"><span lang="ru">Работает</span><span lang="en">Works</span></span><h3><span lang="ru">Сенсорное меню</span><span lang="en">Touch BootMenu</span></h3><p lang="ru">Нативный драйвер тачскрина по RPMh + SPI4, 3-зонная OLED-разметка, кнопки громкости и 5 тёмных тем.</p><p lang="en">Native RPMh + SPI4 touch driver, 3-zone OLED UI, volume-key nav and 5 dark themes.</p></template></button>
+<button type="button" class="tile on" data-id="win" data-state="on" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM9 20h6M12 16v4"/></svg><b><span lang="ru">Windows 11 ARM</span><span lang="en">Windows 11 ARM</span></b><span><span lang="ru">ACPI + PCIe0</span><span lang="en">ACPI + PCIe0</span></span><template><span class="tag on"><span lang="ru">Работает</span><span lang="en">Works</span></span><h3><span lang="ru">Windows 11 ARM</span><span lang="en">Windows 11 ARM</span></h3><p lang="ru">Полные таблицы SM8650 ACPI (FACP, MADT, GTDT, MCFG, UFS, USB, PCIe0) для запуска Windows 11 26H2.</p><p lang="en">Complete SM8650 ACPI tables (UFS, USB, PCIe0/Wi-Fi, KEP) for booting Windows 11 26H2.</p></template></button>
+<button type="button" class="tile on" data-id="usbboot" data-state="on" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v5H9zM7 9h10v7a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4zM11 6.5h.01M13 6.5h.01"/></svg><b><span lang="ru">Загрузка с USB</span><span lang="en">USB Drive Boot</span></b><span><span lang="ru">OTG + Ventoy</span><span lang="en">OTG + Ventoy</span></span><template><span class="tag on"><span lang="ru">Работает</span><span lang="en">Works</span></span><h3><span lang="ru">Загрузка с USB</span><span lang="en">USB Drive Boot</span></h3><p lang="ru">Загрузка \EFI\BOOT\BOOTAA64.EFI прямо с USB-C флешек, включая поддержку Ventoy.</p><p lang="en">Boots \EFI\BOOT\BOOTAA64.EFI straight from USB-C flash drives, with Ventoy support.</p></template></button>
+<button type="button" class="tile on" data-id="ums" data-state="on" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg><b><span lang="ru">USB Mass Storage</span><span lang="en">USB Mass Storage</span></b><span><span lang="ru">доступ к UFS с ПК</span><span lang="en">UFS disk on PC</span></span><template><span class="tag on"><span lang="ru">Работает</span><span lang="en">Works</span></span><h3><span lang="ru">USB Mass Storage</span><span lang="en">USB Mass Storage</span></h3><p lang="ru">Телефон подключается к компьютеру как флешка с отключённым watchdog — можно копировать десятки гигабайт.</p><p lang="en">Exposes UFS storage to your PC with watchdog disabled for multi-GB transfers.</p></template></button>
+<button type="button" class="tile on" data-id="charge" data-state="on" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h15v8H3zM21 11v2M10.8 9.6 8.6 12.4h3.4l-2.2 2.8"/></svg><b><span lang="ru">Зарядка в меню</span><span lang="en">In-menu charging</span></b><span><span lang="ru">ADSP + офлайн</span><span lang="en">ADSP + offline</span></span><template><span class="tag on"><span lang="ru">Работает</span><span lang="en">Works</span></span><h3><span lang="ru">Зарядка в меню</span><span lang="en">In-menu charging</span></h3><p lang="ru">Индикатор заряда в шапке, активная зарядка внутри меню и режим офлайн-зарядки.</p><p lang="en">Battery HUD, active ADSP charging inside BootMenu and offline charger mode.</p></template></button>
+<button type="button" class="tile on" data-id="dropin" data-state="on" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 4.5-9 4.5-9-4.5L12 4zM3 12.5l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"/></svg><b><span lang="ru">Любые ОС</span><span lang="en">Drop-in OSes</span></b><span><span lang="ru">\EFI\<os>\</span><span lang="en">\EFI\<os>\</span></span><template><span class="tag on"><span lang="ru">Работает</span><span lang="en">Works</span></span><h3><span lang="ru">Любые ОС</span><span lang="en">Drop-in OSes</span></h3><p lang="ru">Положите любой .efi или Android boot.img в папку на ESP — меню найдёт систему автоматически.</p><p lang="en">Drop any .efi or Android GKI boot.img on ESP — BootMenu discovers it automatically.</p></template></button>
+<button type="button" class="tile on" data-id="avb" data-state="on" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/></svg><b><span lang="ru">Патч Android</span><span lang="en">Android patch sync</span></b><span><span lang="ru">sync за 2 сек</span><span lang="en">2-second tool</span></span><template><span class="tag on"><span lang="ru">Работает</span><span lang="en">Works</span></span><h3><span lang="ru">Патч Android</span><span lang="en">Android patch sync</span></h3><p lang="ru">Синхронизация os_version / Security Patch Level после обновлений Android без пересборки EDK2.</p><p lang="en">Syncs os_version / Security Patch Level after Android OTAs without rebuilding EDK2.</p></template></button>
+  </div><aside class="about" id="about" aria-live="polite"><button type="button" aria-label="Close">×</button><div></div></aside></div>
+</section>
+
+<section id="install">
+  <h2><span lang="ru">Как поставить</span><span lang="en">How to install</span></h2>
+  <p class="soft" lang="ru">Меню загрузки ставится поверх boot с автоматической резервной копией и синхронизацией патча безопасности Android.</p><p class="soft" lang="en">Installs cleanly over boot with an automatic backup of your Android boot image and security patch-level sync.</p>
+  <ol class="steps">
+<li><h3><span lang="ru">Подключите телефон в Recovery</span><span lang="en">Connect phone in Recovery</span></h3><p lang="ru">Загрузите телефон в AERA, TWRP или OrangeFox и подключите кабелем к ПК.</p><p lang="en">Boot into AERA, TWRP or OrangeFox and connect via USB-C.</p></li>
+<li><h3><span lang="ru">Запустите автоустановщик</span><span lang="en">Launch the auto-installer</span></h3><p lang="ru">Откройте <code>install.cmd</code> (Windows), <code>./install.sh</code> (Linux) или <code>install.command</code> (macOS).</p><p lang="en">Run <code>install.cmd</code> (Windows), <code>./install.sh</code> (Linux) or <code>install.command</code> (macOS).</p></li>
+<li><h3><span lang="ru">Обновите UEFI в один клик</span><span lang="en">Update UEFI in one click</span></h3><p lang="ru">Выберите «Установить или обновить UEFI v3.0»: исходный boot Android сохранится, а меню загрузки появится при следующем включении.</p><p lang="en">Choose “Install or update UEFI v3.0”: your stock Android boot is backed up and Boot Menu appears on next boot.</p></li>
+  </ol>
+  <h3 style="margin-top:44px"><span lang="ru">Попробуйте установщик прямо здесь</span><span lang="en">Try the installer right here</span></h3>
+  <p class="soft" lang="ru">Это настоящий мастер установки в браузере, но телефон за ним выдуманный: ничего не скачивается и не прошивается.</p><p class="soft" lang="en">This is the real browser installer wizard with a simulated phone behind it: nothing is downloaded or flashed.</p>
+  <div class="window" id="try" style="margin-top:18px">
+    <div class="cap"><span><span lang="ru">Автоустановщик</span><span lang="en">Auto-installer</span></span><a href="try/" target="_blank"><span lang="ru">Открыть отдельно</span><span lang="en">Open separately</span></a></div>
+    <div class="cover" style="min-height:360px"><img src="img/banner.jpg" alt="" style="opacity:.25"><button type="button" class="btn main"><span lang="ru">Запустить пробный установщик</span><span lang="en">Start the try-out</span></button></div>
+  </div>
+</section>
+
+<section id="faq">
+  <h2 style="margin-bottom:20px"><span lang="ru">Вопросы</span><span lang="en">Questions</span></h2>
+  <div class="faq">
+<details><summary><span lang="ru">После обновления Android пропало меню загрузки — что делать?</span><span lang="en">Android updated and the boot menu disappeared — how do I fix it?</span></summary><p lang="ru">Обновление Android записывает свой boot поверх UEFI. Подключите телефон, откройте установщик и выберите «Установить или обновить UEFI v3.0» — данные и остальные ОС не пострадают.</p><p lang="en">Android OTAs flash their own boot image over UEFI. Run the installer and pick “Install or update UEFI v3.0” — your data and other OSes remain untouched.</p></details>
+<details><summary><span lang="ru">Подходит ли один образ для обычной Z60 Ultra и Leading Version?</span><span lang="en">Does one image work on both Z60 Ultra and Leading Version?</span></summary><p lang="ru">Да, начиная с v3.0.0 единый образ <code>boot-uefi-cerro.img</code> автоматически определяет платформу и объём ОЗУ (8/12/16/24 ГБ).</p><p lang="en">Yes, since v3.0.0 the unified <code>boot-uefi-cerro.img</code> detects both variants and 8/12/16/24 GB RAM dynamically.</p></details>
+<details><summary><span lang="ru">Как смонтировать раздел ESP на компьютере?</span><span lang="en">How do I mount the ESP partition on my PC?</span></summary><p lang="ru">Нажмите USB Mass Storage в меню UEFI, подключите кабель и запустите <code>tools/mount-esp.cmd</code> (Windows), <code>tools/mount-esp.sh</code> (Linux) или <code>tools/mount-esp.command</code> (macOS).</p><p lang="en">Tap USB Mass Storage in BootMenu, connect USB-C, and run <code>tools/mount-esp.cmd</code> (Windows), <code>tools/mount-esp.sh</code> (Linux) or <code>tools/mount-esp.command</code> (macOS).</p></details>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap"><a href="https://github.com/param0/Nubia-Z60-Ultra-UEFI"><span lang="ru">Исходники</span><span lang="en">Sources</span></a><a href="https://param0.github.io/Nubia-Z60-Ultra-Windows/">Windows 11</a><a href="https://param0.github.io/Nubia-Z60-Ultra-ArchLinuxARM/">Arch Linux ARM</a><a href="https://param0.github.io/infinity-x-cerro/">Infinity X 17</a><a href="https://param0.github.io/uwuaosp-cerro/">uwuAOSP 17</a><a href="https://param0.github.io/aera-cerro-build/">AERA Recovery</a><span><span lang="ru">Неофициальный проект сообщества для nubia Z60 Ultra (cerro).</span><span lang="en">Unofficial community project for nubia Z60 Ultra (cerro).</span></span></div></footer>
+<dialog class="view" id="view"><button type="button" aria-label="Close">×</button><img alt=""><p></p></dialog>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 208" width="1240" height="208" role="img" aria-label="EDK2 UEFI &amp; Boot Menu for nubia Z60 Ultra" font-family="'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,'Noto Sans',Roboto,sans-serif">
+<title>EDK2 UEFI &amp; Boot Menu for nubia Z60 Ultra</title>
+<g><title>Z60U + Leading: works</title><rect x="2" y="2" width="196" height="96" rx="8" fill="#4cc2ff" stroke="#4cc2ff" stroke-width="1.5"/>
+<path transform="translate(15 13)" d="M7 7h10v10H7zM10 10h4v4h-4zM9 7V4M15 7V4M9 20v-3M15 20v-3M7 9H4M7 15H4M20 9h-3M20 15h-3" fill="none" stroke="#04161f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="16" y="62" font-size="16.500" font-weight="600" fill="#04161f">Z60U + Leading</text><text x="16" y="82" font-size="13.500" fill="#0b3a52">8 / 12 / 16 / 24 GB</text></g>
+<g><title>Touch BootMenu: works</title><rect x="210" y="2" width="196" height="96" rx="8" fill="#4cc2ff" stroke="#4cc2ff" stroke-width="1.5"/>
+<path transform="translate(223 13)" d="M9 11V5.6a1.6 1.6 0 0 1 3.2 0V11l4.6.9a2 2 0 0 1 1.6 2.3l-.6 3.4a3.4 3.4 0 0 1-3.3 2.9h-2.7a3.4 3.4 0 0 1-2.7-1.3L5.6 15a1.5 1.5 0 0 1 2.2-2L9 14z" fill="none" stroke="#04161f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="224" y="62" font-size="16.500" font-weight="600" fill="#04161f">Touch BootMenu</text><text x="224" y="82" font-size="13.500" fill="#0b3a52">Goodix GT9916</text></g>
+<g><title>Windows 11 ARM: works</title><rect x="418" y="2" width="196" height="96" rx="8" fill="#4cc2ff" stroke="#4cc2ff" stroke-width="1.5"/>
+<path transform="translate(431 13)" d="M4 5h16v11H4zM9 20h6M12 16v4" fill="none" stroke="#04161f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="432" y="62" font-size="16.500" font-weight="600" fill="#04161f">Windows 11 ARM</text><text x="432" y="82" font-size="13.500" fill="#0b3a52">ACPI + PCIe0</text></g>
+<g><title>USB Drive Boot: works</title><rect x="626" y="2" width="196" height="96" rx="8" fill="#4cc2ff" stroke="#4cc2ff" stroke-width="1.5"/>
+<path transform="translate(639 13)" d="M9 4h6v5H9zM7 9h10v7a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4zM11 6.5h.01M13 6.5h.01" fill="none" stroke="#04161f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="640" y="62" font-size="16.500" font-weight="600" fill="#04161f">USB Drive Boot</text><text x="640" y="82" font-size="13.500" fill="#0b3a52">OTG + Ventoy</text></g>
+<g><title>USB Mass Storage: works</title><rect x="834" y="2" width="196" height="96" rx="8" fill="#4cc2ff" stroke="#4cc2ff" stroke-width="1.5"/>
+<path transform="translate(847 13)" d="M3 6h6l2 2h10v11H3z" fill="none" stroke="#04161f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="62" font-size="16.500" font-weight="600" fill="#04161f">USB Mass Storage</text><text x="848" y="82" font-size="13.500" fill="#0b3a52">UFS disk on PC</text></g>
+<g><title>In-menu charging: works</title><rect x="1042" y="2" width="196" height="96" rx="8" fill="#4cc2ff" stroke="#4cc2ff" stroke-width="1.5"/>
+<path transform="translate(1055 13)" d="M3 8h15v8H3zM21 11v2M10.8 9.6 8.6 12.4h3.4l-2.2 2.8" fill="none" stroke="#04161f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1056" y="62" font-size="16.500" font-weight="600" fill="#04161f">In-menu charging</text><text x="1056" y="82" font-size="13.500" fill="#0b3a52">ADSP + offline</text></g>
+<g><title>Drop-in OSes: works</title><rect x="2" y="110" width="196" height="96" rx="8" fill="#4cc2ff" stroke="#4cc2ff" stroke-width="1.5"/>
+<path transform="translate(15 121)" d="M12 4l9 4.5-9 4.5-9-4.5L12 4zM3 12.5l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5" fill="none" stroke="#04161f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="16" y="170" font-size="16.500" font-weight="600" fill="#04161f">Drop-in OSes</text><text x="16" y="190" font-size="13.500" fill="#0b3a52">\EFI\&lt;os&gt;\</text></g>
+<g><title>Android patch sync: works</title><rect x="210" y="110" width="196" height="96" rx="8" fill="#4cc2ff" stroke="#4cc2ff" stroke-width="1.5"/>
+<path transform="translate(223 121)" d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" fill="none" stroke="#04161f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="224" y="170" font-size="16.500" font-weight="600" fill="#04161f">Android patch sync</text><text x="224" y="190" font-size="13.500" fill="#0b3a52">2-second tool</text></g>
+</svg>

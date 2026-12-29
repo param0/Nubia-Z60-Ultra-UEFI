@@ -1,140 +1,93 @@
-<div align="center">
+<a href="https://param0.github.io/Nubia-Z60-Ultra-UEFI/?lang=ru"><img src="assets/banner.jpg" width="100%" alt="EDK2 UEFI и меню загрузки для nubia Z60 Ultra"></a>
 
-<img src="assets/cerro-uefi.svg" width="96" height="96" alt="Cerro UEFI Icon"/>
+# EDK2 UEFI и меню загрузки для nubia Z60 Ultra
 
-# Nubia Z60 Ultra — EDK2 UEFI
+Единый образ EDK2 UEFI v3.0.0 для nubia Z60 Ultra (SM8650-AB) и Leading Version (SM8650-AC): динамическая память 8/12/16/24 ГБ, сенсорное OLED-меню загрузки, запуск Android, Arch Linux ARM, Windows 11 и флешек по USB-C.
 
-**Единый EDK2 UEFI с нативным тачскрином и мультибутом для Nubia Z60 Ultra (`SM8650-AB`) и Z60 Ultra Leading Version (`SM8650-AC`, `cerro` / `NX721J`).**
+**[Скачать релиз](../../releases/latest)** &nbsp;·&nbsp; **[Попробовать установщик в браузере](https://param0.github.io/Nubia-Z60-Ultra-UEFI/?lang=ru#install)** &nbsp;·&nbsp; [Страница проекта](https://param0.github.io/Nubia-Z60-Ultra-UEFI/?lang=ru) &nbsp;·&nbsp; [In English](README.md)
 
-Запускайте **Android**, **Arch Linux ARM**, **Windows ARM**, **загрузочные USB-флешки** и любые свои ОС со строгим OLED-интерфейсом, работающим тачскрином Goodix GT9916, зарядкой в меню и оффлайн-зарядкой, стабильным USB Mass Storage и кроссплатформенными скриптами для **Windows / Linux / macOS**.
+## Что работает
 
-![Device](https://img.shields.io/badge/Устройство-Z60%20Ultra%20%2B%20Leading%20(SM8650--AB%2FAC)-283852?style=flat-square)
-![Touch](https://img.shields.io/badge/Тачскрин-Goodix%20GT9916%20(RPMh%20%2B%20SPI4)-191D24?style=flat-square)
-![RAM](https://img.shields.io/badge/ОЗУ-Авто%208%2F12%2F16%2F24%20ГБ-283852?style=flat-square)
-![Tools](https://img.shields.io/badge/Скрипты-Windows%20%7C%20Linux%20%7C%20macOS-191D24?style=flat-square)
-![License](https://img.shields.io/badge/Лицензия-BSD--2--Clause--Patent-283852?style=flat-square)
+<a href="https://param0.github.io/Nubia-Z60-Ultra-UEFI/?lang=ru#works"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/status-ru-dark.svg"><img src="assets/status-ru-light.svg" width="100%" alt="EDK2 UEFI и меню загрузки для nubia Z60 Ultra"></picture></a>
 
-[English](README.md) · [Русский](README.ru.md) · [Релизы](https://github.com/param0/Nubia-Z60-Ultra-UEFI/releases)
+Синяя плитка работает, с рамкой — частично, серая — пока нет. На [странице проекта](https://param0.github.io/Nubia-Z60-Ultra-UEFI/?lang=ru#works) плитки можно нажимать, а ниже те же подробности списком:
 
-</div>
+<details>
+<summary><b>Подробный список возможностей</b></summary>
+<br>
 
----
+- **Z60U + Leading**. Один образ для SM8650-AB и SM8650-AC: объём ОЗУ определяется динамически из FDT загрузчика ABL.
+- **Сенсорное меню**. Нативный драйвер тачскрина по RPMh + SPI4, 3-зонная OLED-разметка, кнопки громкости и 5 тёмных тем.
+- **Windows 11 ARM**. Полные таблицы SM8650 ACPI (FACP, MADT, GTDT, MCFG, UFS, USB, PCIe0) для запуска Windows 11 26H2.
+- **Загрузка с USB**. Загрузка \EFI\BOOT\BOOTAA64.EFI прямо с USB-C флешек, включая поддержку Ventoy.
+- **USB Mass Storage**. Телефон подключается к компьютеру как флешка с отключённым watchdog — можно копировать десятки гигабайт.
+- **Зарядка в меню**. Индикатор заряда в шапке, активная зарядка внутри меню и режим офлайн-зарядки.
+- **Любые ОС**. Положите любой .efi или Android boot.img в папку на ESP — меню найдёт систему автоматически.
+- **Патч Android**. Синхронизация os_version / Security Patch Level после обновлений Android без пересборки EDK2.
 
-## Что нового в v3.0
+</details>
 
-| Возможность | Статус | Подробности |
-| :--- | :---: | :--- |
-| **Единый образ Z60 Ultra + Leading** | Работает | Один образ для **SM8650-AB** и **SM8650-AC (Leading Version)** с автоопределением ОЗУ **8 / 12 / 16 / 24 ГБ** из живого FDT |
-| **Поддержка Windows ARM** | Работает | Таблицы ACPI SM8650 (FACP, MADT, GTDT, MCFG, UFS, USB, PCIe0), инициализация PCIe0/Wi-Fi, переключение USB Host/Peripheral, KEP |
-| **Зарядка и индикатор батареи** | Работает | Батарея в шапке меню, зарядка через ADSP прямо в меню, режим оффлайн-зарядки (`Зарядка` / `kmparam.mode=charger`) |
-| **Загрузка с USB-флешек и Ventoy** | Работает | Запуск `\EFI\BOOT\BOOTAA64.EFI` с USB-накопителей + опциональная подмена MBR в памяти (`\EFI\bootmenu\ventoy.mbr`) |
-| **Нативный тачскрин** | Работает | Goodix GT9916 (`brl-d`): питание `ldob12` 1.8 В через `CmdDbDxe` + `RpmhDxe`, AVDD 3.0 В через `GPIO28`, обмен по SPI4 через `DALTLMM` |
-| **3-зонный OLED-дизайн** | Работает | Hero-плитки ОС, ряд инструментов, сервисный ряд (`Перезагрузка`, `Выключить`), навигация кнопками по порядку зон, 5 тёмных палитр |
-| **Автообнаружение ОС** | Работает | Достаточно положить `.efi` или `.img` в любую папку `\EFI\<имя_ос>\` — пункт появится в меню сам |
-| **ОС по умолчанию и порядок** | Работает | Настраиваются прямо в «Настройках» (`\EFI\bootmenu\settings.conf`), на главном экране виден бейдж `DEFAULT` |
-| **USB Mass Storage (UFS)** | Работает | Отключён UEFI Watchdog (`SetWatchdogTimer(0)`) — можно копировать десятки ГБ без перезагрузок; исправлен повторный вход |
-| **Прямой запуск Android / Recovery** | Работает | Грузит GKI v3/v4 `boot.img` и `recovery.img` прямо с ESP без перепрошивки разделов |
-| **Автоустановщик (Win/Lin/Mac)** | Работает | Разметка UFS, установка Arch и UEFI из Recovery без fastboot, копия и возврат данных Android, продолжение после обрыва |
-| **Расширенная телеметрия** | Работает | ОЗУ, UFS LU0/LU4, свободное место на ESP, Uptime, Watchdog, статус RPMh `ldob12` и тачскрина GT9916 |
+## Установка через браузер (Windows / Linux / macOS)
 
----
+Меню загрузки ставится поверх boot с автоматической резервной копией и синхронизацией патча безопасности Android.
 
-## Быстрый старт — автоустановщик (Windows / Linux / macOS)
+1. Скачайте [архив репозитория](https://github.com/param0/Nubia-Z60-Ultra-UEFI/archive/refs/heads/main.zip) и распакуйте его целиком.
+2. Запустите `install.cmd` в Windows (Python и `adb`/`fastboot` скачаются сами, если их нет), `./install.sh` в Linux или `install.command` в macOS.
+3. Откроется мастер в браузере: он найдёт телефон, сам скачает последний релиз, проверит контрольные суммы и проведёт установку по шагам.
 
-**Что нужно:** телефон с кастомным Recovery (**AERA / TWRP / OrangeFox**), прошитым в раздел `recovery`, заряд от 25 %, кабель для передачи данных, компьютер с 5 ГБ свободного места.
+1. **Подключите телефон в Recovery.** Загрузите телефон в AERA, TWRP или OrangeFox и подключите кабелем к ПК.
+2. **Запустите автоустановщик.** Откройте <code>install.cmd</code> (Windows), <code>./install.sh</code> (Linux) или <code>install.command</code> (macOS).
+3. **Обновите UEFI в один клик.** Выберите «Установить или обновить UEFI v3.0»: исходный boot Android сохранится, а меню загрузки появится при следующем включении.
 
-1. Скачайте [архив с установщиком](https://github.com/param0/Nubia-Z60-Ultra-UEFI/archive/refs/heads/main.zip) и **распакуйте его целиком**.
-2. Загрузите телефон в Recovery и подключите по USB-C.
-3. Запустите установщик:
+<details>
+<summary><b>Запуск из командной строки (без браузера)</b></summary>
+<br>
 
-| Система | Запуск |
-| :--- | :--- |
-| **Windows** | Двойной клик по `tools\install-cerro.cmd` (Python скачается сам, если его нет) |
-| **Linux** | `./tools/install-cerro.sh` |
-| **macOS** | `bash tools/install-cerro.sh` в Терминале |
-
-Образ Arch, UEFI и `adb` установщик скачает и проверит сам. Ставить `fastboot`, его драйвер, `zstd` или `openssl` не нужно. Уже скачанные файлы релиза подхватываются из «Загрузок».
-
-### Пункты меню
-
-1. **Android + Arch с копией данных** — сохраняет `/data` на компьютер и сверяет контрольную сумму до того, как что-либо стереть.
-2. **Android + Arch начисто** — вы выбираете, сколько ГБ отдать Arch, остальное получает Android.
-3. **Только Arch на весь накопитель.**
-4. **Обновить только UEFI** — например, после обновления Android: дата патча берётся из его `boot.img`.
-5. **Переустановить только Arch** — Android и его данные не затрагиваются.
-6. **Вернуть данные Android из копии** — после первой настройки Android ставит приложения заново и возвращает их данные и внутреннюю память.
-
-> Пункты 1–3 стирают данные Android. Приложения с аппаратными ключами (банки, Signal, аутентификаторы) после пункта 6 попросят войти заново: эти ключи скопировать нельзя.
-
-### Если что-то пошло не так
-
-- До надписи «Размечаю накопитель» данные на телефоне не меняются: можно просто запустить установщик снова.
-- После неё оставьте телефон в Recovery и запустите установщик с тем же пунктом — он продолжит с места обрыва.
-- Журналы, копии `boot`, `recovery`, таблицы разделов и данных лежат в папке `cerro-install` в домашнем каталоге. Не удаляйте её, пока не убедитесь, что всё работает.
-- Ставили прежней версией скрипта и в меню UEFI нет Linux или Android? Запустите пункт 4 или 5: раздел `esp` был отформатирован так, что UEFI его не читал, установщик переделает его с сохранением файлов.
-- Все параметры для запуска без вопросов: `python3 tools/install-cerro.py --help`.
-
----
-
-## Обновление Android ROM (без пересборки UEFI!)
-
-Qualcomm ABL считывает поле `os_version` (версия Android + месяц патча безопасности, например `2026-12`) из заголовка `boot_a` **до** старта UEFI и запирает его в TrustZone KeyMint.
-
-- **Другие ОС (Arch Linux, Windows ARM и т.д.)** от `os_ver` не зависят — запускаются всегда.
-- **Android ROM с новым месяцем патча** (например `2027-01`): пересобирать EDK2 и ставить Linux **не нужно**! Скрипт `sync-patchlevel` за 2 секунды патчит 4 байта в готовом `boot-cerro.img` и переподписывает его встроенным AOSP `avbtool.py` + `testkey_rsa2048.pem`:
-
-```bash
-# Linux / macOS: подтянуть дату патча из нового boot.img и сразу прошить
-python3 tools/sync-patchlevel.py --boot /путь/к/new_boot.img --flash
-
-# Или указать дату патча вручную
-python3 tools/sync-patchlevel.py --date 2027-01 --android 17.0.0 --flash
+```sh
+./install.sh --console
 ```
 
-На **Windows** просто откройте `tools\sync-patchlevel.cmd`, на **macOS** — `tools/sync-patchlevel.command`.
+Все параметры покажет `./install.sh --help`.
+
+</details>
+
+<details>
+<summary><b>Инструменты в репозитории</b></summary>
+<br>
+
+- `install.cmd` / `install.sh` / `install.command` — автоустановщик в браузере.
+- `tools/sync-patchlevel.py` — перенос патча безопасности Android в заголовок UEFI за 2 секунды.
+- `tools/mount-esp.{cmd,sh,command}` — быстрое монтирование ESP через USB Mass Storage.
+- `build.sh` и `edk2-msm-cerro/` — сборка EDK2 и BootMenu из исходников.
+
+</details>
+
+## Частые вопросы
+
+<details>
+<summary><b>После обновления Android пропало меню загрузки — что делать?</b></summary>
+<br>
+
+Обновление Android записывает свой boot поверх UEFI. Подключите телефон, откройте установщик и выберите «Установить или обновить UEFI v3.0» — данные и остальные ОС не пострадают.
+
+</details>
+
+<details>
+<summary><b>Подходит ли один образ для обычной Z60 Ultra и Leading Version?</b></summary>
+<br>
+
+Да, начиная с v3.0.0 единый образ <code>boot-uefi-cerro.img</code> автоматически определяет платформу и объём ОЗУ (8/12/16/24 ГБ).
+
+</details>
+
+<details>
+<summary><b>Как смонтировать раздел ESP на компьютере?</b></summary>
+<br>
+
+Нажмите USB Mass Storage в меню UEFI, подключите кабель и запустите <code>tools/mount-esp.cmd</code> (Windows), <code>tools/mount-esp.sh</code> (Linux) или <code>tools/mount-esp.command</code> (macOS).
+
+</details>
 
 ---
 
-## Как проще всего смонтировать ESP на разных системах
-
-> Создаёте ESP вручную? Форматируйте `mkfs.fat -F 32 -s 1`: сектор UFS — 4096 байт, а EDK2 не читает FAT32, в котором меньше 65525 кластеров. Обычный `mkfs.fat -F 32` на 512 МБ делает именно такой.
-
-Откройте **USB-накопитель** в BootMenu и подключите телефон по USB-C. Watchdog отключён — режим работает неограниченно долго, можно копировать десятки гигабайт.
-
-### Linux (автоматически)
-```bash
-./tools/mount-esp.sh            # сам найдёт ESP и смонтирует в /mnt/cerro-esp
-# ... копируете файлы в /mnt/cerro-esp/EFI/<имя_ос>/ ...
-./tools/mount-esp.sh --unmount  # ОБЯЗАТЕЛЬНО перед выходом из Mass Storage на телефоне!
-```
-Вручную: `lsblk -f` → `sudo mount /dev/sdX13 /mnt` → после копирования `sync && sudo umount /mnt`.
-
-### Windows (автоматически)
-Правый клик по **`tools\mount-esp.cmd`** → **Запуск от имени администратора**:
-- Покажет USB-диск телефона, назначит букву `Z:` разделу ESP (обычно раздел 13, 512 МБ FAT32) и откроет Проводник.
-- После копирования нажмите любую клавишу в окне скрипта (буква безопасно открепится) и нажмите **«Безопасное извлечение устройства»** в трее Windows перед выходом на телефоне.
-
-### macOS (автоматически)
-Двойной клик по **`tools/mount-esp.command`**:
-- Покажет внешние диски (`diskutil list external`), смонтирует ESP и откроет Finder.
-- После копирования нажмите Enter — скрипт выполнит `sync && diskutil unmount`.
-
-### Структура раздела ESP
-```text
-/EFI/
-├── android/boot.img          # Android GKI boot.img (грузится напрямую из UEFI)
-├── recovery/recovery.img     # Кастомное Recovery (AERA / TWRP)
-├── linux/grubaa64.efi        # Arch Linux ARM / GRUB / systemd-boot
-├── windows/bootmgfw.efi      # Опционально: Windows ARM64
-├── <своя_ос>/*.efi|.img      # Любая своя ОС — подхватится в меню автоматически!
-└── bootmenu/
-    ├── settings.conf         # ОС по умолчанию, порядок загрузки, палитра, язык, таймер
-    └── icons/*.png           # Опционально: свои PNG-иконки
-```
-
----
-
-## Управление
-
-- **Тачскрин (Goodix GT9916)**: 1-й тап выделяет плитку, 2-й запускает (защищает от случайного нажатия на EDL/Recovery).
-- **Кнопки**: `Громкость +/-` навигация, `Питание` выбор/подтверждение.
+Другие проекты для nubia Z60 Ultra (`cerro`): [Windows 11](https://github.com/param0/Nubia-Z60-Ultra-Windows) · [Arch Linux ARM](https://github.com/param0/Nubia-Z60-Ultra-ArchLinuxARM) · [Infinity X 17](https://github.com/param0/infinity-x-cerro) · [uwuAOSP 17](https://github.com/param0/uwuaosp-cerro) · [AERA Recovery](https://github.com/param0/aera-cerro-build)

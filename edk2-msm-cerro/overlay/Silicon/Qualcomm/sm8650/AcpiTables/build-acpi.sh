@@ -14,7 +14,7 @@ DEVICE=${DEVICE:-cerro}
 VENDOR=${VENDOR:-Nubia}
 DSDT_DIR="$ROOT/Platform/$VENDOR/sm8650/AcpiTables/$DEVICE"
 
-IASL=${IASL:-$(command -v iasl || echo /home/sasha/cerro/tools/acpica/usr/bin/iasl)}
+IASL=${IASL:-$(command -v iasl || echo iasl)}
 [ -x "$IASL" ] || { echo "iasl не найден, поставьте пакет acpica или задайте IASL="; exit 1; }
 
 cd "$SILICON"
